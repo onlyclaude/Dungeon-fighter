@@ -16,7 +16,7 @@ export class RoomServer {
       p = { ...SIM.newBody(R.ox + x, y), id, slot, key: newKey(), seq: 0, tok: 30, c: 0, n: '', inv: 60, lag: 6, safe: 0, hp: 0, sh: 0, shT: 0 }; this.players.set(id, p);
     }
     Object.assign(p, { send, q: [], wait: 0, m: 0, act: 0, at: 0, idle: 0, away: 0 }); this.look(p, hello); if (!p.hp && !p.dead) p.hp = SIM.KIT[p.c].hp;
-    send(JSON.stringify({ t: 'hi', v: SIM.VER, id: p.id, key: p.key, b: this.row(p), o: this.own(p), s: p.seq, back })); this.who(); this.quiet = 0; return p.id;
+    send(JSON.stringify({ t: 'hi', v: SIM.VER, id: p.id, key: p.key, b: this.row(p), o: this.own(p), s: p.seq, back })); this.who(); this.quiet = 0; if (this.war.open === 2) send(this.war.score()); return p.id;
   }
   look(p, m) { if (m.c !== undefined) { const c = Math.max(0, Math.min(9, m.c | 0)); if (c !== p.c && p.hp) p.hp = Math.max(1, Math.round(p.hp / SIM.KIT[p.c].hp * SIM.KIT[c].hp)); if (c !== p.c) Object.assign(p, { act: 0, co: 0, mode: 0, g: 0, fury: 0, crit: 0, load: 0, am: [12, 4], cs: p.n === undefined || !p.hp ? [0, 0, 0, 0, 0, 0] : [150, 150, 150, 150, 600, 0] }); p.c = c; } if (m.n !== undefined) p.n = text(m.n, 10); }
   leave(id) { if (this.players.delete(id)) { this.who(); this.quiet = 0; } }
@@ -47,12 +47,12 @@ export class RoomServer {
   }
   all(f) { for (const p of [...this.players.values()]) if (!p.away) { p.send(f(p)); this.stats.sent++; } }
   // 위치는 자주, 이름과 직업은 바뀔 때만 보낸다
-  row(p) { return [p.id, p.x, p.y, p.f, p.m, p.act, p.at, p.co, p.aim, p.hp, p.dead > 0 ? p.dead : -p.inv, p.sk, p.mode, p.sh, p.fury > 0 ? 1 : 0, p.dst]; }
+  row(p) { return [p.id, p.x, p.y, p.f, p.m, p.act, p.at, p.co, p.aim, p.hp, p.dead > 0 ? p.dead : -p.inv, p.sk, p.mode, p.sh, p.fury > 0 ? 1 : 0, p.dst, p.dead > 0 ? p.res : 0]; }
   // 병사에게 걸린 상태를 숫자 하나로: 화상 1, 느려짐 2, 기절 4, 빙결 8, 표식 16, 도발 32
   marks(e) { const t = this.tick, h = t < e.hold; return (e.burn ? 1 : 0) | (e.slow > t ? 2 : 0) | (h && !e.ice ? 4 : 0) | (h && e.ice ? 8 : 0) | (e.mark > t ? 16 : 0) | (e.taunt > t ? 32 : 0); }
   own(p) { return [p.ct, p.cd, p.dd, p.g, p.fury, p.crit, p.load, p.am, p.cs]; }
   snap() {
-    const w = this.war, a = JSON.stringify([...this.players.values()].map(p => this.row(p))), e = JSON.stringify(w.foes.map(o => [o.id, Math.round(o.x * 4) / 4, Math.round(o.y * 4) / 4, o.f, o.st, o.t, o.hp, o.max, this.marks(o), o.k || 0, o.st === 2 && o.k ? Math.round(o.a * 100) / 100 : 0])), v = JSON.stringify(w.ev); w.ev = [];
+    const w = this.war, a = JSON.stringify([...this.players.values()].map(p => this.row(p))), e = JSON.stringify(w.foes.map(o => [o.id, Math.round(o.x * 4) / 4, Math.round(o.y * 4) / 4, o.f, o.st, o.t, o.hp, o.max, this.marks(o), o.k || 0, o.k === 3 ? Math.round(o.stag) : o.st === 2 && o.k ? Math.round(o.a * 100) / 100 : 0, o.mv || 0])), v = JSON.stringify(w.ev); w.ev = [];
     this.all(p => `{"t":"s","k":${this.tick},"a":${p.seq},"o":${JSON.stringify(this.own(p))},"w":[${w.at},${w.part},${w.map.groups.length},${w.open},${w.go},${w.near},${w.wipe},${w.took},${w.kills}],"p":${a},"e":${e},"v":${v}}`);
   }
   who() { const s = JSON.stringify({ t: 'who', p: [...this.players.values()].map(p => [p.id, p.c, p.n, p.away ? 1 : 0]) }); this.all(() => s); }

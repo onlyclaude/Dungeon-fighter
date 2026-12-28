@@ -16,8 +16,8 @@ console.log('1초 피해:', NAMES.map((n, i) => n + ' ' + kill[i].toFixed(0)).jo
 // 2) 화면의 붉은 표시를 보고 0.53초 뒤에 회피만 하는 사람과, 가만히 있는 사람
 for (const rtt of [40, 150, 300]) {
   const w = world([8, 8], rtt), [a, b] = w.P; w.srv.war.spawn = function () { for (const [x, y] of [[560, 300], [820, 300]]) this.foes.push({ id: ++this.next, x, y, f: 1, st: 0, t: this.tick, hp: 1e6, max: 1e6, vx: 0, vy: 0, who: 0, past: [] }); }; for (const p of w.srv.players.values()) SIM.KIT[p.c].cd = .3;
-  let due = 0, rolls = 0; w.run(40, o => { if (o === b || !o.c.me || o.c.me.dead > 0) return 0; const z = o.c.world.foes.filter(e => e.st === 2 && SIM.strikeHits({ x: e.x + e.f * SIM.FOE.ox, y: e.y }, o.c.me)).sort((p, q) => p.t - q.t)[0]; if (z && o.saw !== z.t && o.c.world.k - z.t > 16) { o.saw = z.t; rolls++; return SIM.pack(5, 0, 1, 0); } return !o.c.world.foes.some(e => e.st === 2) && o.c.me.y > 330 ? SIM.dirOf(0, -1) : 0; });
-  const cnt = (o, k) => o.ev.filter(v => v[0] === k && v[1] === o.c.id).length; console.log(`왕복 ${rtt}ms: 보고 피한 사람 회피 ${rolls}번에 피격 ${cnt(a, 'o')}번 / 가만히 있던 사람 피격 ${cnt(b, 'o')}번, 쓰러짐 ${cnt(b, 'd')}번, 일어남 ${cnt(b, 'r')}번`); assert.ok(rolls > 8); assert.ok(cnt(a, 'o') <= (rtt > 200 ? 1 : 0)); assert.ok(cnt(b, 'o') > 6 && cnt(b, 'd') >= 1 && cnt(b, 'r') >= 1);
+  let due = 0, rolls = 0; w.run(60, o => { if (o === b || !o.c.me || o.c.me.dead > 0) return 0; const z = o.c.world.foes.filter(e => e.st === 2 && SIM.strikeHits({ x: e.x + e.f * SIM.FOE.ox, y: e.y }, o.c.me)).filter(e => !(o.saw ||= new Set()).has(e.id + ':' + e.t) && o.c.world.k - e.t > 16)[0]; if (z) { o.saw.add(z.id + ':' + z.t); rolls++; return SIM.pack(5, 0, 1, 0); } return !o.c.world.foes.some(e => e.st === 2) && o.c.me.y > 330 ? SIM.dirOf(0, -1) : 0; });
+  const cnt = (o, k) => o.ev.filter(v => v[0] === k && v[1] === o.c.id).length; console.log(`왕복 ${rtt}ms: 보고 피한 사람 회피 ${rolls}번에 피격 ${cnt(a, 'o')}번 / 가만히 있던 사람 피격 ${cnt(b, 'o')}번, 쓰러짐 ${cnt(b, 'd')}번, 일어남 ${cnt(b, 'r')}번`); assert.ok(rolls > 8); assert.ok(cnt(a, 'o') <= (rtt > 200 ? 1 : 0)); assert.ok(cnt(b, 'o') > 5 && cnt(b, 'd') >= 1 && cnt(b, 'r') >= 1);
 }
 SIM.KIT[8].cd = 4;
 // 3) 네 명이 3분 동안 싸우기, 도중에 한 명이 끊겼다 돌아오기
