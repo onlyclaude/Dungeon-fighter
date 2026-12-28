@@ -96,7 +96,7 @@ export const makeView = cv => {
   const dustAt = (x, y, n = 8) => { for (let i = 0; i < n; i++) dust.push({ x: x + rnd(-16, 16), y: y + rnd(-3, 3), vx: rnd(-40, 40), vy: rnd(-26, -3), t: rnd(.25, .7) }); };
   // 공격 한 번의 그림: 직업과 몇 번째인지에 따라 다르다
   const LOOK = { 10: ['#ffcf9a', 78, 11], 12: ['#eee8ff', 84, 12], 0: ['#ff9a4c', 92, 17], 4: ['#b684ff', 100, 15], 8: ['#e8ecff', 74, 12], 9: ['#8fd0ff', 84, 13] };
-  const PAINT = new Set(['cut', 'low', 'stomp', 'a1', 'slam', 'arc', 'big', 'crescent', 'kick', 'spin', 'high']);   // 베는 빛이 그림에 들어 있는 자세
+  const PAINT = new Set(['cut', 'cut2', 'lunge', 'low', 'stomp', 'a1', 'slam', 'arc', 'big', 'crescent', 'kick', 'spin', 'high']);   // 베는 빛이 그림에 들어 있는 자세
   const poseOf = (p, Z, A, Q, run, fr) => { const T = SPR.POSE[CLASSES[p.c].id], id = CLASSES[p.c].id; let n; if (Q) { const h = Q.hits, L = T.sk[p.sk], ph = p.at < h[0] ? 0 : p.at < h[h.length - 1] + (h.length > 1 ? 5 : 12) ? 1 : 2, k = h.length > 1 ? h.filter(v => v <= p.at).length - 1 : p.at / 4 | 0; n = Array.isArray(L[ph]) ? L[ph][k % L[ph].length] : L[ph]; } else if (A) { const L = p.mode === 1 && T.alt || T.atk, q = L[p.co % L.length]; n = q[p.at < A.hit ? 0 : p.at < A.hit + 5 ? 1 : 2]; } else if (p.act === 2) n = T.dodge; else n = run ? 'run' + (id === 'souleater' ? [0, 1, 2, 3, 2, 1][fr] : fr) : 'idle' + (still ? 0 : ((now * 5 + p.id * 1.3) | 0) % 4); return SPR.stance(id, n); };
   function swing(p, co, foes) {
     if (foes) { const Z = SIM.atks(SIM.KIT[p.c], p), A = Z[co % Z.length]; if (A.reach) for (const e of foes) if (SIM.alive(e) && SIM.slashHits(p, A, e)) { hurtAt.set(e.id, now); star(e.x, e.y, 42, RIM(p.c), A.big ? 40 : 24); sparks(e.x, e.y, 42, RIM(p.c), A.big ? 14 : 7, 120); } }   // 내 공격은 맞은 느낌을 바로 보여 준다
