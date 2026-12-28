@@ -14,14 +14,14 @@ export class GameClient {
     const r = { x: s.x, y: s.y, f: s.f }; for (const [, q] of this.pend) SIM.move(r, q); const ex = this.me.x - r.x, ey = this.me.y - r.y, e = Math.hypot(ex, ey);
     if (e > .02) { this.stat.fix++; this.stat.maxFix = Math.max(this.stat.maxFix, e); this.me.x = r.x; this.me.y = r.y; this.prev.x -= ex; this.prev.y -= ey; if (e < 160) { this.err[0] += ex; this.err[1] += ey; } }
   }
-  // 1초에 30번: 방향을 적용하고, 움직이는 동안만 두 칸씩 묶어 보낸다
+  // 1초에 30번: 방향을 적용한다. 방향이 바뀌면 바로 보내고, 그대로면 두 칸씩 묶어 보낸다
   step(dir, now) {
     if (!this.me) return; this.prev = { ...this.me }; if (dir || this.last) { const n = ++this.seq; this.me.m = SIM.move(this.me, dir) ? 1 : 0; this.pend.push([n, dir]); this.out.push(dir); if (this.pend.length > 240) this.pend.shift(); }
-    if (this.out.length >= 2 || (this.out.length && !dir)) { this.send({ t: 'in', s: this.seq - this.out.length + 1, d: this.out }); this.out = []; } this.last = dir;
+    if (this.out.length >= 2 || (this.out.length && dir !== this.last)) { this.send({ t: 'in', s: this.seq - this.out.length + 1, d: this.out }); this.out = []; } this.last = dir;
   }
   // 살아 있다는 신호. 왕복 시간도 함께 잰다
   ping(now) { this.send({ t: 'ping', a: now }); }
-  lag() { return Math.min(320, 90 + this.jit * 3); }
+  lag() { return Math.min(320, 42 + this.jit * 3.2); }
   // alpha: 다음 계산까지 지난 비율, dt: 지난 화면부터 흐른 초
   view(now, alpha, dt) {
     const out = []; if (!this.me) return out; const k = Math.exp(-dt * 11); this.err[0] *= k; this.err[1] *= k;
