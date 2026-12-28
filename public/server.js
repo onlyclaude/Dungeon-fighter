@@ -6,20 +6,22 @@ const SEAT = 60000;                                        // 끊긴 사람의 �
 const newKey = () => globalThis.crypto?.randomUUID?.() ?? 'k' + Math.random().toString(36).slice(2);
 const text = (v, n) => String(v ?? '').slice(0, n);
 export class RoomServer {
-  constructor(clock = () => Date.now()) { this.clock = clock; this.players = new Map(); this.tick = 0; this.next = 1; this.quiet = 0; this.stats = { got: 0, sent: 0, capped: 0 }; this.war = new Battle(this); }
+  // town: 혼자 들어가는 마을. open: 손님은 견습만 할 수 있다(인터넷 서버)
+  constructor(clock = () => Date.now(), town = false, young = false) { this.town = town; this.young = young; this.clock = clock; this.players = new Map(); this.tick = 0; this.next = 1; this.quiet = 0; this.stats = { got: 0, sent: 0, capped: 0 }; this.war = new Battle(this, town ? SIM.TOWN : 0); }
   // 들어오기. 전에 받은 열쇠(key)가 있으면 같은 캐릭터로 이어 한다
   // who: 로그인한 사람의 캐릭터 { uid, cid, c, n }. 직업과 이름은 저장된 것만 믿는다
   join(send, hello = {}, who = null) {
     this.sweep(); if (who) hello = { ...hello, c: who.c, n: who.n }; let p = [...this.players.values()].find(q => who ? q.uid === who.uid : hello.key && !q.uid && q.key === hello.key) || null; const back = !!p;
     if (!p) {
       if (this.players.size >= 4) { send(JSON.stringify({ t: 'full' })); return 0; }
+      if (this.town && !this.players.size) this.war = new Battle(this, SIM.TOWN);           // 마을은 새로 들어올 때마다 마을에서 시작한다
       const used = [...this.players.values()].map(q => q.slot), slot = [0, 1, 2, 3].find(s => !used.includes(s)), R = this.war.map, [x, y] = R.spawn[slot], id = this.next++;
       p = { ...SIM.newBody(R.ox + x, y), id, slot, key: newKey(), seq: 0, tok: 30, c: 0, n: '', inv: 60, lag: 6, safe: 0, hp: 0, sh: 0, shT: 0 }; this.players.set(id, p); if (who) Object.assign(p, { uid: who.uid, cid: who.cid, acct: who.acct });
     }
     Object.assign(p, { send, q: [], wait: 0, m: 0, act: 0, at: 0, idle: 0, away: 0 }); this.look(p, hello); if (!p.hp && !p.dead) p.hp = SIM.KIT[p.c].hp;
     send(JSON.stringify({ t: 'hi', v: SIM.VER, id: p.id, c: p.c, n: p.n, key: p.key, b: this.row(p), o: this.own(p), s: p.seq, back })); this.who(); this.quiet = 0; if (this.war.open === 2) send(this.war.score()); return p.id;
   }
-  look(p, m) { if (m.c !== undefined) { const c = Math.max(0, Math.min(9, m.c | 0)); if (c !== p.c && p.hp) p.hp = Math.max(1, Math.round(p.hp / SIM.KIT[p.c].hp * SIM.KIT[c].hp)); if (c !== p.c) Object.assign(p, { act: 0, co: 0, mode: 0, g: 0, fury: 0, crit: 0, load: 0, ch: 0, hot: 0, ax: 0, ay: 0, turn: 0, am: [12, 4], cs: p.n === undefined || !p.hp ? [0, 0, 0, 0, 0, 0] : [150, 150, 150, 150, 600, 0] }); if (c !== p.c) { p.g = SIM.KIT[c].g0 || 0; this.war.drop(p); } p.c = c; } if (m.n !== undefined) p.n = text(m.n, 10); }
+  look(p, m) { if (m.c !== undefined) { let c = Math.max(0, Math.min(SIM.KIT.length - 1, m.c | 0)); if (this.young && !p.uid && c < SIM.YOUNG) c = SIM.YOUNG; if (c !== p.c && p.hp) p.hp = Math.max(1, Math.round(p.hp / SIM.KIT[p.c].hp * SIM.KIT[c].hp)); if (c !== p.c) Object.assign(p, { act: 0, co: 0, mode: 0, g: 0, fury: 0, crit: 0, load: 0, ch: 0, hot: 0, ax: 0, ay: 0, turn: 0, am: [12, 4], cs: p.n === undefined || !p.hp ? [0, 0, 0, 0, 0, 0] : [150, 150, 150, 150, 600, 0] }); if (c !== p.c) { p.g = SIM.KIT[c].g0 || 0; this.war.drop(p); } p.c = c; } if (m.n !== undefined) p.n = text(m.n, 10); }
   leave(id) { this.war.drop(this.players.get(id)); if (this.players.delete(id)) { this.who(); this.quiet = 0; } }
   // 연결만 끊긴 경우: 캐릭터는 그 자리에 남겨 둔다
   lost(id) { const p = this.players.get(id); if (!p || p.away) return; p.away = this.clock(); p.send = () => { }; p.q = []; p.m = 0; p.act = 0; this.who(); this.quiet = 0; }
@@ -27,7 +29,7 @@ export class RoomServer {
   receive(id, raw) {
     const p = this.players.get(id); if (!p || raw.length > 2000) return; let m; try { m = JSON.parse(raw); } catch { return; } if (!m) return; this.stats.got++;
     if (m.t === 'me' && !p.uid) { this.look(p, m); this.who(); }
-    if (m.t === 'again') this.war.again();
+    if (m.t === 'again') this.war.again(); if (m.t === 'go') this.war.walkTo(p, m.to);
     if (m.t === 'ping' && m.k > 0 && !p.q.length) this.eye(p, m.k);
     if (m.t === 'ping') p.send(JSON.stringify({ t: 'pong', a: +m.a || 0 }));
     // 누른 방향을 순서대로 쌓는다: [시작 번호, 방향, 방향, ...]
@@ -54,7 +56,7 @@ export class RoomServer {
   marks(e) { const t = this.tick, h = t < e.hold; return (e.burn ? 1 : 0) | (e.slow > t ? 2 : 0) | (h && !e.ice ? 4 : 0) | (h && e.ice ? 8 : 0) | (e.mark > t ? 16 : 0) | (e.taunt > t ? 32 : 0) | (e.lift > t ? 64 : 0) | (e.blind > t ? 128 : 0) | (e.brand?.t > t ? 256 : 0) | (e.weak > t ? 512 : 0) | (e.spy > t ? 1024 : 0); }
   own(p) { return [p.ct, p.cd, p.dd, p.g, p.fury, p.crit, p.load, p.am, p.cs, p.ch, p.hot, p.ax, p.ay, p.tp, p.turn]; }
   snap() {
-    const w = this.war, a = JSON.stringify([...this.players.values()].map(p => this.row(p))), e = JSON.stringify(w.foes.map(o => [o.id, Math.round(o.x * 4) / 4, Math.round(o.y * 4) / 4, o.f, o.st, o.t, o.hp, o.max, this.marks(o), o.k || 0, o.k === 3 ? Math.round(o.stag) : o.st === 2 && o.k ? Math.round(o.a * 100) / 100 : 0, o.mv || 0])), m = JSON.stringify(w.pals.map(q => [q.id, Math.round(q.x * 4) / 4, Math.round(q.y * 4) / 4, q.f, q.hit, q.by])), v = JSON.stringify(w.ev); w.ev = [];
+    const w = this.war, a = JSON.stringify([...this.players.values()].map(p => this.row(p))), e = JSON.stringify(w.foes.map(o => [o.id, Math.round(o.x * 4) / 4, Math.round(o.y * 4) / 4, o.f, o.st, o.t, o.hp, o.max, this.marks(o), o.k || 0, o.k === 3 ? Math.round(o.stag) : o.st === 2 && o.k ? Math.round(o.a * 100) / 100 : 0, o.mv || 0, o.mini || 0])), m = JSON.stringify(w.pals.map(q => [q.id, Math.round(q.x * 4) / 4, Math.round(q.y * 4) / 4, q.f, q.hit, q.by])), v = JSON.stringify(w.ev); w.ev = [];
     this.all(p => `{"t":"s","k":${this.tick},"a":${p.seq},"o":${JSON.stringify(this.own(p))},"w":[${w.at},${w.part},${w.map.groups.length},${w.open},${w.go},${w.near},${w.wipe},${w.took},${w.kills}],"p":${a},"e":${e},"m":${m},"v":${v}}`);
   }
   who() { const s = JSON.stringify({ t: 'who', p: [...this.players.values()].map(p => [p.id, p.c, p.n, p.away ? 1 : 0]) }); this.all(() => s); }

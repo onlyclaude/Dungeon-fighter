@@ -25,10 +25,10 @@ async function account(req, env, op) {
     const g = await ask(env, 'ip:' + (req.headers.get('cf-connecting-ip') || 'local'), 'gate', { kind: op, max: LIMIT[op][0], span: LIMIT[op][1] }); if (!g.ok) return json({ error: 'busy', wait: g.wait });
     return out(id, await ask(env, 'u:' + id, op, { id, pw, name, keep, code: String(b.code ?? '').slice(0, 40) }));
   }
-  if (!['me', 'logout', 'rename', 'repin', 'create', 'erase', 'remove'].includes(op)) return json({ error: 'not found' }, 404); if (!my) return json({ error: 'login' });
+  if (!['me', 'logout', 'rename', 'repin', 'create', 'erase', 'advance', 'remove'].includes(op)) return json({ error: 'not found' }, 404); if (!my) return json({ error: 'login' });
   if (op === 'rename' && !name) return json({ error: 'name' }); if (op === 'repin' || op === 'remove') { if (!PIN.test(pw) || op === 'repin' && !PIN.test(String(b.old ?? ''))) return json({ error: 'pin' }); if (op === 'repin' && weak(pw, my.id)) return json({ error: 'weak' }); }
-  if (op === 'create' && !(b.c >= 0 && b.c < 10 && Number.isInteger(b.c)) || (op === 'create' || op === 'erase') && !(slot >= 0 && slot < 4)) return json({ error: 'slot' });
-  const r = await ask(env, 'u:' + my.id, op, { token: my.token, pw, old: String(b.old ?? ''), name, keep, slot, c: b.c, cid: String(b.cid ?? '') }); if (r.ok && (op === 'logout' || op === 'remove')) return json({ ok: 1 }, 200, cookie()); return out(my.id, r);
+  if (op === 'create' && !(b.c >= SIM.YOUNG && b.c < SIM.KIT.length && Number.isInteger(b.c)) || ['create', 'erase', 'advance'].includes(op) && !(slot >= 0 && slot < 4)) return json({ error: 'slot' });
+  const r = await ask(env, 'u:' + my.id, op, { token: my.token, pw, old: String(b.old ?? ''), name, keep, slot, c: b.c, to: b.to, cid: String(b.cid ?? '') }); if (r.ok && (op === 'logout' || op === 'remove')) return json({ ok: 1 }, 200, cookie()); return out(my.id, r);
 }
 
 export default {
@@ -46,13 +46,14 @@ export default {
     if (url.pathname.startsWith('/api/')) return account(req, env, url.pathname.slice(5));
     const m = url.pathname.match(/^\/ws\/([^/]+)$/);
     if (m) {
-      if (!CODE.test(m[1])) return json({ error: 'code' }, 400);
+      // 마을은 사람마다 하나씩 따로 있다. 손님은 기기가 만든 긴 번호로 구분한다
+      const town = m[1] === 'town', g = url.searchParams.get('g') || ''; if (!CODE.test(m[1]) && !(town && (url.searchParams.has('ch') || /^[a-z0-9]{16}$/.test(g)))) return json({ error: 'code' }, 400);
       if (req.headers.get('upgrade') !== 'websocket') return json({ error: 'upgrade' }, 426);
       const from = req.headers.get('origin'); if (from && new URL(from).host !== url.host) return json({ error: 'origin' }, 403);   // 다른 사이트에서 몰래 붙지 못하게
       // 캐릭터로 들어오면 누구인지 서버끼리만 주고받는다. 밖에서 보낸 x-who는 버린다
-      const h = new Headers(req.headers), ch = url.searchParams.get('ch'); h.delete('x-who'); h.delete('cookie');
-      if (ch !== null) { const my = badge(req), w = my && /^[0-3]$/.test(ch) ? await ask(env, 'u:' + my.id, 'enter', { token: my.token, slot: +ch, room: m[1] }) : { error: 'login' }; h.set('x-who', encodeURIComponent(JSON.stringify(w))); }
-      return roomOf(env, m[1]).fetch(new Request(req.url, { headers: h }));
+      const h = new Headers(req.headers), ch = url.searchParams.get('ch'); h.delete('x-who'); h.delete('x-town'); h.delete('cookie'); let room = m[1]; if (town) { room = 'town:g:' + g; h.set('x-town', '1'); }
+      if (ch !== null) { const my = badge(req); if (town) room = 'town:u:' + (my?.id || 'none'); const w = my && /^[0-3]$/.test(ch) ? await ask(env, 'u:' + my.id, 'enter', { token: my.token, slot: +ch, room }) : { error: 'login' }; h.set('x-who', encodeURIComponent(JSON.stringify(w))); }
+      return roomOf(env, room).fetch(new Request(req.url, { headers: h }));
     }
     return json({ error: 'not found' }, 404);
   },
@@ -62,11 +63,11 @@ export default {
 const HOLD = 90000, SILENT = 7000, GREET = 5000, FLOOD = 120;
 export class Room {
   constructor(ctx, env) { this.env = env; this.game = this.open(); this.keep = 0; this.timer = null; this.socks = new Map(); }
-  open() { const g = new RoomServer(); g.won = w => this.won(w); return g; }
+  open() { const g = new RoomServer(undefined, this.town, true); g.won = w => this.won(w); return g; }
   // 던전을 깨면 저장한다. 끊긴 사람도 함께. 실패하면 간격을 늘려 가며 다시 보낸다
   won(w) {
     const run = crypto.randomUUID(), all = [...this.game.players.values()]; for (const p of all) if (p.uid && this.env?.USERS) {
-      const b = { cid: p.cid, run, s: w.took, n: all.length, k: w.kills }, tell = ok => { try { this.socks.get(p.id)?.ws.send(JSON.stringify({ t: 'saved', ok })); } catch { } }; const go = async n => { try { const r = await ask(this.env, 'u:' + p.acct, 'gain', b); tell(r.ok ? 1 : 0); } catch { if (n < 6) setTimeout(() => go(n + 1), 1000 * 2 ** n); else tell(0); } }; go(0);
+      const b = { cid: p.cid, run, s: w.took, n: all.length, k: w.kills, trial: w.map.zone === 'trial' }, tell = (ok, ticket) => { try { this.socks.get(p.id)?.ws.send(JSON.stringify({ t: 'saved', ok, ticket })); } catch { } }; const go = async n => { try { const r = await ask(this.env, 'u:' + p.acct, 'gain', b); tell(r.ok ? 1 : 0, r.ticket); } catch { if (n < 6) setTimeout(() => go(n + 1), 1000 * 2 ** n); else tell(0); } }; go(0);
     }
   }
   alive() { return this.socks.size > 0 || Date.now() < this.keep; }
@@ -74,9 +75,10 @@ export class Room {
     const url = new URL(req.url);
     if (url.pathname === '/claim') { if (this.alive()) return new Response('taken', { status: 409 }); this.game = this.open(); this.keep = Date.now() + HOLD; return new Response('ok'); }
     if (url.pathname === '/kick') { this.out(url.searchParams.get('u')); return new Response('ok'); }
+    const town = req.headers.get('x-town') === '1'; if (town && !this.town) { this.town = true; this.game = this.open(); }
     const [client, ws] = Object.values(new WebSocketPair()); ws.accept();
     let who = null; try { who = JSON.parse(decodeURIComponent(req.headers.get('x-who') || 'null')); } catch { }
-    const s = { ws, id: 0, seen: Date.now(), sec: 0, n: 0 }, fresh = url.searchParams.get('new') === '1', late = setTimeout(() => { if (!s.id) this.shut(s, 1000, 'greet'); }, GREET);
+    const s = { ws, id: 0, seen: Date.now(), sec: 0, n: 0 }, fresh = town || url.searchParams.get('new') === '1', late = setTimeout(() => { if (!s.id) this.shut(s, 1000, 'greet'); }, GREET);
     ws.addEventListener('message', e => {
       if (typeof e.data !== 'string') return; const now = Date.now(), sec = now / 1000 | 0; if (sec !== s.sec) { s.sec = sec; s.n = 0; } if (++s.n > FLOOD) return this.drop(s, true); s.seen = now;
       if (s.id) return e.data === '{"t":"bye"}' ? this.drop(s, true) : this.game.receive(s.id, e.data); if (s.over) return;

@@ -4,9 +4,9 @@ import { castSkill, element, gain } from './skills.js';
 import { king, wake } from './boss.js';
 const F = SIM.FOE, LOOK = 440, MEM = 24, R4 = v => Math.round(v * 4) / 4;
 // 몬스터의 상태: 0 서성임, 1 쫓기, 2 칼 들기(예고), 3 공격한 뒤 빈틈(사냥개는 덮치는 동안도), 4 쓰러짐, 5 나타나는 중
-// open: 0 싸우는 중(문 닫힘), 1 문이 열림, 2 던전 클리어
+// open: 0 싸우는 중(문 닫힘), 1 문이 열림, 2 클리어, 3 싸움이 없는 마을
 export class Battle {
-  constructor(room) { this.room = room; this.foes = []; this.shots = []; this.due = []; this.lanes = []; this.zones = []; this.pals = []; this.traps2 = []; this.doors = []; this.rifts = []; this.halt = null; this.ev = []; this.wave = 0; this.next = 0; this.calm = 90; this.kills = 0; this.tasks = []; this.at = 0; this.part = 0; this.open = 0; this.go = 0; this.near = 0; this.wipe = 0; this.began = 0; this.took = 0; }
+  constructor(room, at = 0) { this.room = room; this.foes = []; this.shots = []; this.due = []; this.lanes = []; this.zones = []; this.pals = []; this.traps2 = []; this.doors = []; this.rifts = []; this.halt = null; this.ev = []; this.wave = 0; this.next = 0; this.calm = 90; this.kills = 0; this.tasks = []; this.at = at; this.part = 0; this.open = SIM.ROOMS[at].zone === 'town' ? 3 : 0; this.go = 0; this.near = 0; this.wipe = 0; this.began = 0; this.took = 0; }
   get tick() { return this.room.tick; }
   get map() { return SIM.ROOMS[this.at]; }
   all() { return [...this.room.players.values()]; }
@@ -22,7 +22,7 @@ export class Battle {
   }
   // 몬스터 k를 count마리, 사람에게서 떨어진 곳에
   pour(k, count, i = 0) {
-    const ps = this.all().filter(p => !p.away), n = Math.max(1, ps.length), R = this.map; { const hp = Math.round(SIM.FOES[k].hp * (1 + .3 * (n - 1)) * (1 + .06 * this.at)); for (let q = 0; q < count; q++) {
+    const ps = this.all().filter(p => !p.away), n = Math.max(1, ps.length), R = this.map; { const hp = Math.round(SIM.FOES[k].hp * (1 + .3 * (n - 1)) * (R.zone === 'trial' ? .95 * (1 - .12 * Math.min(3, this.tries || 0)) : 1 + .06 * this.at)); for (let q = 0; q < count; q++) {
       let x = 0, y = 0; for (let t = 0; t < 60; t++) { x = R.ox + 90 + Math.random() * (R.w - 180); y = 40 + Math.random() * (R.d - 70); if (!SIM.hitAt(x, y) && ps.every(p => Math.hypot(p.x - x, p.y - y) > (k === 1 ? 300 : 230) - t * 2) && this.foes.every(e => Math.hypot(e.x - x, e.y - y) > 60 - t / 2)) break; }
       this.foes.push({ id: ++this.next, k, x: Math.round(x), y: Math.round(y), f: x < R.ox + R.w / 2 ? 1 : -1, st: 5, t: this.tick + i * 4, hp, max: hp, vx: 0, vy: 0, who: 0, past: [], z: null, goal: null, side: 0, a: 0 }); i++; } } return i;
   }
@@ -41,7 +41,7 @@ export class Battle {
   cleared() {
     this.part++; const end = this.part >= this.map.groups.length, k = end ? .4 : .15; this.calm = 70; this.ev.push(['c', this.wave]);
     if (end) for (const p of this.all()) if (p.dead > 0) this.raise(p, .3); this.mend(k);
-    if (end) { this.open = this.at === SIM.ROOMS.length - 1 ? 2 : 1; this.lanes = []; this.zones = []; if (this.open === 2) { this.took = Math.round((this.tick - this.began) / SIM.RATE); this.room.all(() => this.score()); this.room.won?.(this); } }
+    if (end) { this.open = this.map.boss ? 2 : 1; this.lanes = []; this.zones = []; if (this.open === 2) { this.took = Math.round((this.tick - this.began) / SIM.RATE); this.room.all(() => this.score()); this.room.won?.(this); } }
   }
   // 모두의 체력을 조금 채운다
   mend(k) { for (const p of this.all()) if (!(p.dead > 0)) { const h = SIM.KIT[p.c].hp, g = Math.min(h - p.hp, Math.round(h * k)); if (g > 0) { p.hp += g; this.ev.push(['g', p.id, g]); } } }
@@ -51,10 +51,12 @@ export class Battle {
   }
   // 방에 들어가기. full: 모두 쓰러져서 다시 하거나 처음부터 할 때는 체력을 가득 채운다
   enter(i, full) {
-    if (i === 0 && !this.wipe) { for (const p of this.all()) p.tally = null; this.kills = 0; this.began = this.tick; full = true; } if (i !== this.at) this.tries = 0; else this.tries = (this.tries || 0) + 1; Object.assign(this, { at: i, spare: 0, part: 0, open: 0, go: 0, near: 0, wipe: 0, foes: [], shots: [], due: [], tasks: [], lanes: [], zones: [], pals: [], traps2: [], doors: [], rifts: [], halt: null, calm: this.at !== i && SIM.ROOMS[i].boss ? 50 : 75 }); const R = this.map;
+    if ((i === 0 || i === SIM.TRIAL) && !this.wipe) { for (const p of this.all()) p.tally = null; this.kills = 0; this.began = this.tick; full = true; } if (i !== this.at) this.tries = 0; else this.tries = (this.tries || 0) + 1; Object.assign(this, { at: i, spare: 0, part: 0, open: SIM.ROOMS[i].zone === 'town' ? 3 : 0, go: 0, near: 0, wipe: 0, foes: [], shots: [], due: [], tasks: [], lanes: [], zones: [], pals: [], traps2: [], doors: [], rifts: [], halt: null, calm: this.at !== i && SIM.ROOMS[i].boss ? 50 : 75 }); const R = this.map;
     for (const p of this.all()) { const H = SIM.KIT[p.c].hp, up = p.dead > 0, [x, y] = R.spawn[p.slot]; Object.assign(p, { bait: null, ax: 0, ay: 0, mode: p.c === 5 ? 0 : p.mode, past: [], x: R.ox + x, y, f: 1, act: 0, at: 0, m: 0, dead: 0, res: 0, safe: 0, sh: 0, inv: 60, spk: 0, hp: full ? H : up ? Math.round(H / 2) : p.hp }); if (up) this.ev.push(['r', p.id]); } this.ev.push(['n', i]);
   }
-  again() { if (this.open === 2) this.enter(0); }
+  again() { if (this.open === 2) this.enter(this.map.zone === 'trial' ? SIM.TRIAL : 0); }
+  // 마을의 문. 가까이 있을 때만 들어간다
+  walkTo(p, to) { if (to === 'town' && this.map.zone === 'trial') return this.enter(SIM.TOWN); const d = this.map.doors?.find(d => d.k === to); if (to === 'trial' && d && !(p.dead > 0) && Math.abs(p.x - this.map.ox - d.x) < 90 && p.y < 130) this.enter(SIM.TRIAL); }
   // 기록: 준 피해, 받은 피해, 쓰러진 횟수, 살린 횟수
   note(p, i, n) { (p.tally ||= [0, 0, 0, 0])[i] += n; }
   score() { return JSON.stringify({ t: 'end', s: this.took, k: this.kills, p: this.all().map(p => [p.id, p.c, p.n, ...(p.tally || [0, 0, 0, 0])]) }); }

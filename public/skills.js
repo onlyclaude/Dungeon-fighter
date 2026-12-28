@@ -102,6 +102,14 @@ const MORE = {
     if (S === 6) hit(box(x0 + f * 30, y0, 50, 28), 8, 4 * f, p.mode);
     if (S === 7) p.bait = { x: x0, y: y0, t: w.tick + 45 };
   },
+  // 견습 전사: 앞의 땅을 내려친다
+  10(w, p, A, { f, x0, y0, box }) { for (const e of box(x0 + f * 52, y0, 66, 38)) { w.hurt(e, 44, p, f * 10); w.freeze(e, 22); } },
+  // 견습 마법사: 멀리 있는 자리를 터뜨린다
+  11(w, p, A, { tx, ty, box }) { for (const e of box(tx, ty, 62, 36)) w.hurt(e, 42, p, side(e, tx) * 12); },
+  // 견습 검사: 검기를 날린다
+  12(w, p, A, { f, x0, y0, box }) { const ok = once(); for (let q = 0; q < 9; q++) w.later(q, () => { for (const e of box(x0 + f * (40 + q * 22), y0, 28, 32)) if (ok(e)) w.hurt(e, 40, p, 14 * f); }); },
+  // 견습 헌터: 꿰뚫는 화살
+  13(w, p, A, { lag, x0, y0, a }) { w.shots.push({ x: x0 + Math.cos(a) * 26, y: y0 + Math.sin(a) * 8, vx: Math.cos(a) * 26, vy: Math.sin(a) * 26, left: 520, A: { k: 'arrow', dmg: 48, pierce: 1 }, p, lag, got: [] }); },
   // 웨펀마스터. w 0은 환도, 1은 대검
   9(w, p, A, { f, S, x0, y0, box }) {
     if (S === 1) for (const e of box(x0 - f * 40, y0, 92, 30)) w.hurt(e, 50, p, 4 * f, { w: 0 });

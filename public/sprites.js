@@ -1,4 +1,4 @@
-import { SHEET, FXS, POSE as STANCES } from './sheets.js';
+import { SHEET, FXS, CAST2, POSE as STANCES } from './sheets.js';
 // 직업 도트 2판: 6등신 비율, 뼈대(관절) 기반 자세, 방향광 명암과 직업 색 역광.
 export const SPR = (() => {
 const W = 176, H = 164, X = 80, G = 122;
@@ -402,21 +402,24 @@ const SHEETS = { souleater: { src: 'soul.png', f: {"power":[0,0,150,122,8,10,176
 for (const id in SHEET) SHEETS[id] = { src: 'sheet-' + id + '.png', f: SHEET[id], pose: (s, i) => s === 'idle' ? 'idle' + i : s === 'walk' ? 'run' + i : s === 'atk' ? STANCES[id].atk[0][i] : s };
 // 직업 고르기 칸에 쓰는 그림: [x, y, 폭, 높이, 얼굴 x, 얼굴 y]
 const CAST = { im: null, f: {"destroyer":[0,0,172,219,103,49],"gunslinger":[173,0,135,176,49,16],"elemental":[309,0,135,179,62,42],"necromancer":[445,0,150,196,77,44],"dimension":[0,220,139,203,52,58],"infighter":[140,220,136,174,84,16],"hawkeye":[277,220,167,196,73,45],"blade":[445,220,226,180,125,17],"weaponmaster":[0,424,169,176,72,20],"souleater":[170,424,148,202,88,43]} };
-const FXA = { im: null, src: 'fx.png' }, fx = n => { if (!FXA.im) return null; const k = 'fx/' + n; if (cache[k]) return cache[k]; const [x, y, w, h] = FXS[n], c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(FXA.im, x, y, w, h, 0, 0, w, h); return cache[k] = c; };
-const ready = typeof Image === 'undefined' ? Promise.resolve() : Promise.all([...Object.values(SHEETS), Object.assign(CAST, { src: 'cast.png' }), FXA].map(S => new Promise(ok => { const im = new Image(); im.onload = () => { S.im = im; ok(); }; im.onerror = ok; im.src = S.src; })));   // 못 받으면 전에 코드로 그린 모습을 쓴다
-const big = id => CAST.im && CAST.f[id] ? `art-${id}.png` : '';
+const CASTB = { im: null, src: 'cast2.png', f: CAST2 }, castOf = id => CAST2[id] ? CASTB : CAST; const FXA = { im: null, src: 'fx.png' }, fx = n => { if (!FXA.im) return null; const k = 'fx/' + n; if (cache[k]) return cache[k]; const [x, y, w, h] = FXS[n], c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(FXA.im, x, y, w, h, 0, 0, w, h); return cache[k] = c; };
+const ready = typeof Image === 'undefined' ? Promise.resolve() : Promise.all([...Object.values(SHEETS), Object.assign(CAST, { src: 'cast.png' }), FXA, CASTB].map(S => new Promise(ok => { const im = new Image(); im.onload = () => { S.im = im; ok(); }; im.onerror = ok; im.src = S.src; })));   // 못 받으면 전에 코드로 그린 모습을 쓴다
+const big = id => castOf(id).im && castOf(id).f[id] ? `art-${id}.png` : '';
 // 얼굴이 (hx, hy)에 오도록 그린다. 그림을 못 받았으면 false
-function card(x, id, w, h, hx, hy) { const q = CAST.im && CAST.f[id]; if (!q) return false; const [a, b, W1, H1, fx, fy] = q, l = Math.max(0, fx - hx), t = Math.max(0, fy - hy), dx = Math.max(0, hx - fx), dy = Math.max(0, hy - fy), cw = Math.min(W1 - l, w - dx), ch = Math.min(H1 - t, h - dy); x.drawImage(CAST.im, a + l, b + t, cw, ch, dx, dy, cw, ch); return true; }
+function card(x, id, w, h, hx, hy) { const q = castOf(id).im && castOf(id).f[id]; if (!q) return false; const [a, b, W1, H1, fx, fy] = q, l = Math.max(0, fx - hx), t = Math.max(0, fy - hy), dx = Math.max(0, hx - fx), dy = Math.max(0, hy - fy), cw = Math.min(W1 - l, w - dx), ch = Math.min(H1 - t, h - dy); x.drawImage(castOf(id).im, a + l, b + t, cw, ch, dx, dy, cw, ch); return true; }
 // 이름으로 부르는 자세. 그림을 못 받았으면 null
 const posed = id => !!SHEETS[id]?.im, stance = (id, n) => cel(id, 0, 0, 0, n);
 function cel(id, s, i, alt, name) { const S = SHEETS[id], n = name || S.pose(s, i, alt), k = id + '/' + n; if (cache[k]) return cache[k]; const [x, y, w, h, a, b, W1, X1] = S.f[n], c = document.createElement('canvas'); if (X1) { c.ax = X1; c.ay = G; } c.width = W1; c.height = H; c.getContext('2d').drawImage(S.im, x, y, w, h, a, b, w, h); c.glow = []; return cache[k] = c; }
 function frame(id, s, i, alt) {
-  if (SHEETS[id]?.im) return cel(id, s, i, alt);
+  if (SHEETS[id]?.im) return cel(id, s, i, alt); if (!C[id]) id = 'destroyer'; return old(id, s, i, alt);
+}
+// 코드로 그린 옛 모습: 마을의 교관과 수련장의 주인에 쓴다
+function old(id, s, i, alt = '') {
   const key = [id, s, i, alt].join(); if (cache[key]) return cache[key]; const g = new Grid(); C[id](g, { t: s === 'idle' ? i : i % 4, w: s === 'walk' ? i : -1, k: s === 'atk' ? i : -1, alt }); g.finish(RIM[id], id === 'souleater' ? .3 : id === 'husk' || id === 'archer' || id === 'hound' ? .4 : .72); return cache[key] = toCanvas(g);
 }
 function toCanvas(g) { const c = document.createElement('canvas'); c.width = g.w; c.height = g.h; const x = c.getContext('2d'), m = x.createImageData(g.w, g.h); for (let i = 0; i < g.d.length; i++) { const v = g.d[i]; if (v < 0) continue; m.data[i * 4] = v >> 16; m.data[i * 4 + 1] = v >> 8 & 255; m.data[i * 4 + 2] = v & 255; m.data[i * 4 + 3] = 255; } x.putImageData(m, 0, 0); c.glow = g.glow; return c; }
 // 단계가 보이는 빛 번짐(도트 느낌 유지)
 const gc = {};
 function glow(c, r) { r = Math.max(2, Math.round(r)); const k = c + r; if (gc[k]) return gc[k]; const q = document.createElement('canvas'); q.width = q.height = r * 2 + 1; const x = q.getContext('2d'), m = x.createImageData(r * 2 + 1, r * 2 + 1), n = hx(c); for (let j = 0; j <= r * 2; j++) for (let i = 0; i <= r * 2; i++) { const d = 1 - Math.hypot(i - r, j - r) / r; if (d <= 0) continue; const v = Math.floor(d * d * 9 + ((i + j) % 2) * .5) / 9, o = (j * (r * 2 + 1) + i) * 4; m.data[o] = n >> 16; m.data[o + 1] = n >> 8 & 255; m.data[o + 2] = n & 255; m.data[o + 3] = v * 200; } x.putImageData(m, 0, 0); return gc[k] = q; }
-return { frame, posed, stance, fx, POSE: STANCES, names: id => Object.keys(SHEETS[id]?.f || {}), ready, big, card, king, KING: Object.entries({ idle: 4, walk: 6, slam: 3, spin: 2, rush: 2, cast: 2, stun: 2 }).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => [k, i])), Grid, M, mk, metal, cloth, toCanvas, glow, W, H, X, G, RIM, WPN, sm, tf };
+return { frame, old, posed, stance, fx, POSE: STANCES, names: id => Object.keys(SHEETS[id]?.f || {}), ready, big, card, king, KING: Object.entries({ idle: 4, walk: 6, slam: 3, spin: 2, rush: 2, cast: 2, stun: 2 }).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => [k, i])), Grid, M, mk, metal, cloth, toCanvas, glow, W, H, X, G, RIM, WPN, sm, tf };
 })();
