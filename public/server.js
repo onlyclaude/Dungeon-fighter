@@ -8,15 +8,16 @@ const text = (v, n) => String(v ?? '').slice(0, n);
 export class RoomServer {
   constructor(clock = () => Date.now()) { this.clock = clock; this.players = new Map(); this.tick = 0; this.next = 1; this.quiet = 0; this.stats = { got: 0, sent: 0, capped: 0 }; this.war = new Battle(this); }
   // 들어오기. 전에 받은 열쇠(key)가 있으면 같은 캐릭터로 이어 한다
-  join(send, hello = {}) {
-    this.sweep(); let p = hello.key ? [...this.players.values()].find(q => q.key === hello.key) : null; const back = !!p;
+  // who: 로그인한 사람의 캐릭터 { uid, cid, c, n }. 직업과 이름은 저장된 것만 믿는다
+  join(send, hello = {}, who = null) {
+    this.sweep(); if (who) hello = { ...hello, c: who.c, n: who.n }; let p = [...this.players.values()].find(q => who ? q.uid === who.uid : hello.key && !q.uid && q.key === hello.key) || null; const back = !!p;
     if (!p) {
       if (this.players.size >= 4) { send(JSON.stringify({ t: 'full' })); return 0; }
       const used = [...this.players.values()].map(q => q.slot), slot = [0, 1, 2, 3].find(s => !used.includes(s)), R = this.war.map, [x, y] = R.spawn[slot], id = this.next++;
-      p = { ...SIM.newBody(R.ox + x, y), id, slot, key: newKey(), seq: 0, tok: 30, c: 0, n: '', inv: 60, lag: 6, safe: 0, hp: 0, sh: 0, shT: 0 }; this.players.set(id, p);
+      p = { ...SIM.newBody(R.ox + x, y), id, slot, key: newKey(), seq: 0, tok: 30, c: 0, n: '', inv: 60, lag: 6, safe: 0, hp: 0, sh: 0, shT: 0 }; this.players.set(id, p); if (who) Object.assign(p, { uid: who.uid, cid: who.cid, acct: who.acct });
     }
     Object.assign(p, { send, q: [], wait: 0, m: 0, act: 0, at: 0, idle: 0, away: 0 }); this.look(p, hello); if (!p.hp && !p.dead) p.hp = SIM.KIT[p.c].hp;
-    send(JSON.stringify({ t: 'hi', v: SIM.VER, id: p.id, key: p.key, b: this.row(p), o: this.own(p), s: p.seq, back })); this.who(); this.quiet = 0; if (this.war.open === 2) send(this.war.score()); return p.id;
+    send(JSON.stringify({ t: 'hi', v: SIM.VER, id: p.id, c: p.c, n: p.n, key: p.key, b: this.row(p), o: this.own(p), s: p.seq, back })); this.who(); this.quiet = 0; if (this.war.open === 2) send(this.war.score()); return p.id;
   }
   look(p, m) { if (m.c !== undefined) { const c = Math.max(0, Math.min(9, m.c | 0)); if (c !== p.c && p.hp) p.hp = Math.max(1, Math.round(p.hp / SIM.KIT[p.c].hp * SIM.KIT[c].hp)); if (c !== p.c) Object.assign(p, { act: 0, co: 0, mode: 0, g: 0, fury: 0, crit: 0, load: 0, ch: 0, hot: 0, ax: 0, ay: 0, turn: 0, am: [12, 4], cs: p.n === undefined || !p.hp ? [0, 0, 0, 0, 0, 0] : [150, 150, 150, 150, 600, 0] }); if (c !== p.c) { p.g = SIM.KIT[c].g0 || 0; this.war.drop(p); } p.c = c; } if (m.n !== undefined) p.n = text(m.n, 10); }
   leave(id) { this.war.drop(this.players.get(id)); if (this.players.delete(id)) { this.who(); this.quiet = 0; } }
@@ -25,7 +26,7 @@ export class RoomServer {
   sweep() { const t = this.clock(); for (const p of this.players.values()) if (p.away && t - p.away > SEAT) this.leave(p.id); }
   receive(id, raw) {
     const p = this.players.get(id); if (!p || raw.length > 2000) return; let m; try { m = JSON.parse(raw); } catch { return; } if (!m) return; this.stats.got++;
-    if (m.t === 'me') { this.look(p, m); this.who(); }
+    if (m.t === 'me' && !p.uid) { this.look(p, m); this.who(); }
     if (m.t === 'again') this.war.again();
     if (m.t === 'ping' && m.k > 0 && !p.q.length) this.eye(p, m.k);
     if (m.t === 'ping') p.send(JSON.stringify({ t: 'pong', a: +m.a || 0 }));

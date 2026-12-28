@@ -119,5 +119,5 @@ export const SIM = (() => {
   const clear = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 10) || 1; for (let i = 1; i < n; i++) if (wallAt(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false; return true; };
   const strikeHits = (z, p, in_ = 0) => ((p.x - z.x) / (FOE.rx - in_)) ** 2 + ((p.y - z.y) / (FOE.ry - in_)) ** 2 < 1;
   const dirOf = (dx, dy) => !dx && !dy ? 0 : (Math.round(Math.atan2(dy, dx) / (Math.PI / 8)) + 16) % 16 + 1;
-  return { VER: 9, alive, hop, guard, rollOf, SOUL, clampX, clampY, inZone, SAVE: 75, DOWN: 600, RATE, STEP, ROOM, ROOMS, SPAN, where, roomOf, atGate, spikeAt, onSpike, FOES, reach, laneHits, clear, KIT, FOE, ATK, DODGE, TOP, RAGE, FURY, atks, airy, spotOf, chain, inLine, DIR, move, shift, act, busy, pack, aimOf, newBody, newShot, slashHits, shotHits, strikeHits, wallAt, dirOf, hitAt, Q };
+  return { VER: 10, alive, hop, guard, rollOf, SOUL, clampX, clampY, inZone, SAVE: 75, DOWN: 600, RATE, STEP, ROOM, ROOMS, SPAN, where, roomOf, atGate, spikeAt, onSpike, FOES, reach, laneHits, clear, KIT, FOE, ATK, DODGE, TOP, RAGE, FURY, atks, airy, spotOf, chain, inLine, DIR, move, shift, act, busy, pack, aimOf, newBody, newShot, slashHits, shotHits, strikeHits, wallAt, dirOf, hitAt, Q };
 })();

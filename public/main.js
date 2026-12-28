@@ -5,6 +5,7 @@ import { SIM } from './sim.js';
 import { RoomServer } from './server.js';
 import { GameClient, NetLink, SlowLink, Wanderer } from './client.js';
 import { makeView } from './view.js';
+import { makeAccount } from './account.js';
 
 const $ = i => document.getElementById(i), V = makeView($('g')), touch = matchMedia('(hover:none)').matches;
 let mem = {}; try { mem = JSON.parse(localStorage.getItem('dot-dungeon') || '{}'); } catch { }
@@ -14,7 +15,7 @@ const show = {}; let job = mem.c >= 0 && mem.c < 10 ? mem.c : 0, G = null;      
 /* ---------- 직업 고르기 ---------- */
 const card = (c, i) => `<button class="job" data-c="${i}" style="--k:${c.bg}"><canvas width="110" height="100"></canvas>${c.name}</button>`;
 $('jobs').innerHTML = $('pick').innerHTML = CLASSES.map(card).join('');
-const choose = c => { job = c; save({ c }); G?.g.setClass(c); $('cn').textContent = CLASSES[c].name; document.documentElement.style.setProperty('--c', CLASSES[c].bg); document.querySelectorAll('.job').forEach(b => b.setAttribute('aria-pressed', b.dataset.c == c)); kit(c); };
+const choose = c => { job = c; save({ c }); G?.g.setClass(c); $('cn').textContent = CLASSES[c].name; document.documentElement.style.setProperty('--c', CLASSES[c].bg); document.querySelectorAll('.job[data-c]').forEach(b => b.setAttribute('aria-pressed', b.dataset.c == c)); kit(c); };
 // 직업 설명과 스킬 버튼
 const SK = 'KLUIOQ', has = c => !!SIM.KIT[c].sk;
 function kit(c) {
@@ -25,19 +26,23 @@ function kit(c) {
 }
 for (const p of ['jobs', 'pick']) $(p).onclick = e => { const b = e.target.closest('button'); if (!b) return; choose(+b.dataset.c); if (e.detail) b.blur(); if (p === 'pick' && innerWidth < 640) $('bp').click(); };
 
+const face = (v, id) => { const x = v.getContext('2d'); if (!SPR.card(x, id, 110, 100, 55, 30)) x.drawImage(SPR.frame(id, 'idle', 0, ''), 34, 28, 110, 100, 0, 0, 110, 100); };
+const ACC = makeAccount({ SPR, CLASSES, choose, say: t => say(t), draw: face, mem, save }), known = ACC.start(); ACC.job = () => job;
+
 /* ---------- 들어가고 나가기 ---------- */
-const WHY = { none: '그 번호의 방이 없습니다. 코드를 다시 확인해 주세요.', full: '방이 꽉 찼습니다. 한 방에는 4명까지 들어갑니다.', fail: '서버에 연결하지 못했습니다. 와이파이가 막는 것일 수 있으니 다른 연결로 해 보세요.', slow: '서버가 대답하지 않습니다. 잠시 뒤 다시 해 주세요.', lost: '연결이 끊겼습니다.', busy: '방을 만들지 못했습니다. 잠시 뒤 다시 해 주세요.', moved: '다른 창에서 이어서 하고 있습니다.', greet: '서버가 대답하지 않습니다. 새로고침해 주세요.' };
-const say = t => $('say').textContent = t, busy = v => { for (const b of ['make', 'join', 'solo']) $(b).disabled = v; }, nick = () => { const n = $('nick').value.trim().slice(0, 10) || '모험가'; save({ n: $('nick').value.trim() }); return n; };
-const start = () => { for (const k in show) delete show[k]; $('win').hidden = $('boss').hidden = true; document.body.classList.remove('won'); $('home').hidden = $('msg').hidden = true; $('top').hidden = $('hud').hidden = $('pads').hidden = $('wave').hidden = false; document.querySelectorAll('.solo').forEach(e => e.hidden = !G.srv); document.querySelectorAll('.net').forEach(e => e.hidden = !G.code); $('copy').hidden = !G.code; $('tip').style.opacity = 1; $('tip').off = 0; V.reset(); choose(job); $('g').focus(); };
-const home = t => { document.body.classList.remove('won'); leave(); band(''); $('home').hidden = false; $('top').hidden = $('msg').hidden = $('hud').hidden = $('pads').hidden = $('wave').hidden = $('win').hidden = $('boss').hidden = true; $('title').classList.remove('go'); $('tip').style.opacity = 0; busy(false); say(t || ''); };
+const WHY = { login: '로그인이 풀렸습니다. 처음 화면에서 다시 로그인해 주세요.', slot: '캐릭터를 찾지 못했습니다. 처음 화면에서 다시 골라 주세요.', none: '그 번호의 방이 없습니다. 코드를 다시 확인해 주세요.', full: '방이 꽉 찼습니다. 한 방에는 4명까지 들어갑니다.', fail: '서버에 연결하지 못했습니다. 와이파이가 막는 것일 수 있으니 다른 연결로 해 보세요.', slow: '서버가 대답하지 않습니다. 잠시 뒤 다시 해 주세요.', lost: '연결이 끊겼습니다.', busy: '방을 만들지 못했습니다. 잠시 뒤 다시 해 주세요.', moved: '같은 아이디로 다른 곳에서 접속했습니다. 그쪽에서 이어서 하면 됩니다.', greet: '서버가 대답하지 않습니다. 새로고침해 주세요.' };
+const say = t => { $('say').textContent = t; if (t && !G) $('say').scrollIntoView({ block: 'nearest' }); }, busy = v => { for (const b of ['make', 'join', 'solo']) $(b).disabled = v; }, nick = () => { const n = $('nick').value.trim().slice(0, 10) || '모험가'; save({ n: $('nick').value.trim() }); return n; };
+const start = () => { for (const k in show) delete show[k]; $('win').hidden = $('boss').hidden = true; document.body.classList.remove('won'); $('home').hidden = $('msg').hidden = true; $('top').hidden = $('hud').hidden = $('pads').hidden = $('wave').hidden = false; document.querySelectorAll('.solo').forEach(e => e.hidden = !G.srv); document.querySelectorAll('.net').forEach(e => e.hidden = !G.code); $('copy').hidden = !G.code; $('bp').hidden = !!(G.code && G.ch !== null); if ($('bp').hidden) $('pick').hidden = true; $('tip').style.opacity = 1; $('tip').off = 0; V.reset(); choose(job); $('g').focus(); };
+const home = t => { document.body.classList.remove('won'); leave(); band(''); $('home').hidden = false; $('top').hidden = $('msg').hidden = $('hud').hidden = $('pads').hidden = $('wave').hidden = $('win').hidden = $('boss').hidden = true; $('title').classList.remove('go'); $('tip').style.opacity = 0; busy(false); say(t || ''); ACC.render(); ACC.refresh().then(() => { if (!G) ACC.render(); }); };
 const leave = () => { if (!G) return; const g = G; G = null; for (const o of [g.link, ...(g.bots || []).map(b => b.l)]) o.close(); };
 // 이 창에서 하던 판을 적어 둔다. 새로고침해도 1분 안이면 같은 캐릭터로 이어진다
 const SEAT = 'dot-dungeon-seat', seatOf = () => { try { const s = JSON.parse(sessionStorage.getItem(SEAT)); return s && Date.now() - s.t < 60000 ? s : null; } catch { return null; } }, keepSeat = s => { try { s ? sessionStorage.setItem(SEAT, JSON.stringify(s)) : sessionStorage.removeItem(SEAT); } catch { } };
 const band = t => { $('band').hidden = !t; $('band').textContent = t || ''; };
 function enter(code, fresh, key) {
+  const ch = ACC.char() ? ACC.slot : null;
   busy(true); say(key ? '하던 방으로 돌아가는 중' : '들어가는 중'); let lost = 0, away = 0;
-  const link = new NetLink(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${code}`, fresh, (state, why) => {
-    if (state === 'on') { band(''); if (G?.link === link) { if (lost) { band('다시 연결됐습니다'); setTimeout(() => G?.link === link && link.state === 'on' && band(''), 1400); } lost = 0; return; } leave(); G = { link, g, code }; history.replaceState(null, '', '#' + code); busy(false); say(''); start(); }
+  const link = new NetLink(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${code}${ch === null ? '' : '?ch=' + ch}`, fresh, (state, why) => {
+    if (state === 'on') { band(''); if (G?.link === link) { if (lost) { band('다시 연결됐습니다'); setTimeout(() => G?.link === link && link.state === 'on' && band(''), 1400); } lost = 0; return; } leave(); G = { link, g, code, ch }; history.replaceState(null, '', '#' + code); busy(false); say(''); start(); }
     if (state === 'retry') { lost = 1; band('연결이 끊겨 다시 잇는 중입니다. 자리는 1분 동안 지켜 둡니다.'); }
     if (state === 'end' && why !== 'left') { band(''); if (G?.link === link) { $('msg').hidden = false; $('mt').textContent = WHY[why] || WHY.lost; $('msg').code = code; if (why === 'moved') G.code = null; } else { busy(false); if (key) keepSeat(null); if (!$('msg').hidden) $('mt').textContent = WHY[why] || WHY.fail; else say(key && why === 'none' ? '' : WHY[why] || WHY.fail); } }
   }), g = new GameClient(link, nick(), job); g.key = key || null; link.hello = () => g.hello();
@@ -47,7 +52,7 @@ const tryJoin = () => { const c = $('code').value.trim(); if (!/^\d{4}$/.test(c)
 $('make').onclick = make; $('join').onclick = tryJoin; $('code').oninput = e => e.target.value = e.target.value.replace(/\D/g, ''); $('code').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) tryJoin(); };
 $('out').onclick = () => { keepSeat(null); history.replaceState(null, '', location.pathname); home(); }; $('back').onclick = $('out').onclick; $('again').onclick = () => { const c = $('msg').code; $('mt').textContent = '다시 들어가는 중'; enter(c, true, G?.g.key); };
 $('copy').onclick = async e => { const t = `${location.origin}/#${G.code}`; try { await navigator.clipboard.writeText(t); e.target.textContent = '복사했습니다'; } catch { e.target.textContent = '방 코드 ' + G.code; } setTimeout(() => e.target.textContent = '초대 링크 복사', 1800); e.target.blur(); };
-setInterval(() => { if (!G?.code || G.link.state === 'end') return; G.link.check(); if (G.link.state === 'on') { G.g.ping(performance.now()); keepSeat({ code: G.code, key: G.g.key, t: Date.now() }); if (G.g.ver && G.g.ver !== SIM.VER) band('새 버전이 나왔습니다. 새로고침해 주세요.'); } }, 1000);
+setInterval(() => { if (!G?.code || G.link.state === 'end') return; G.link.check(); if (G.link.state === 'on') { G.g.ping(performance.now()); keepSeat({ code: G.code, key: G.g.key, ch: G.ch, t: Date.now() }); if (G.g.ver && G.g.ver !== SIM.VER) band('새 버전이 나왔습니다. 새로고침해 주세요.'); } }, 1000);
 const wake = () => { if (G?.code && !document.hidden) G.link.wake(); }; addEventListener('online', wake); document.addEventListener('visibilitychange', wake); addEventListener('pageshow', wake);
 $('cut').onclick = e => { G.link.cut(3000); e.target.blur(); };
 
@@ -95,12 +100,12 @@ function quest(set, p, n) {
   set('room', S.at, v => { $('dots').innerHTML = SIM.ROOMS.map((_, i) => `<i class="${i < v ? 'done' : i === v ? 'now' : ''}"></i>`).join(''); $('dots').setAttribute('aria-label', `방 ${v + 1} / 6`); const t = $('title'); t.innerHTML = `<small>${v === 5 ? '마지막 방' : v + 1 + '번째 방'}</small>${R.name}`; t.classList.remove('go'); void t.offsetWidth; t.classList.add('go'); });
   set('w', V.note && S.open === 1 && !S.go ? V.note : S.open === 2 ? '던전 클리어' : S.open ? S.go ? `문 앞에 ${S.near}명 · ${Math.ceil(S.go / SIM.RATE)}초 뒤 함께 이동` : '문이 열렸습니다. 문 앞으로 모이세요' : p.pal ? '쓰러진 친구 곁에 서서 살려 주세요' : B ? some ? `재의 왕을 쓰러뜨리세요 · 부하 ${left[0] + left[1] + left[2]}` : '재의 왕을 쓰러뜨리세요' : some ? `남은 적: ${some}` : S.part ? '다음 무리가 옵니다' : R.boss ? '왕좌에서 무언가 일어납니다' : '곧 적이 나타납니다', v => $('goal').textContent = v);
   set('boss', !!B && B.st !== 5, v => $('boss').hidden = !v); if (B) { set('bh', B.hp, v => { const w = v / B.max * 100 + '%'; $('bhp').style.width = $('bhp2').style.width = w; $('boss').setAttribute('aria-label', `재의 왕 벨가르 체력 ${Math.ceil(v / B.max * 100)}%`); }); set('bs', B.st === 6 ? 'g' : Math.round(B.a), v => { $('bst').style.width = (v === 'g' ? 100 : Math.min(100, v)) + '%'; $('bst').className = v === 'g' ? 'g' : ''; }); }
-  const E = S.open === 2 && G.g.end; set('win', E ? 'e' + E.s + E.p.length : '', v => { $('win').hidden = !v; document.body.classList.toggle('won', !!v); if (v) results(E); });
+  const E = S.open === 2 && G.g.end; set('win', E ? 'e' + E.s + E.p.length : '', v => { $('win').hidden = !v; document.body.classList.toggle('won', !!v); if (v) results(E); }); set('saved', E ? G.srv ? 's' : G.ch === null ? 'g' : G.g.saved === null ? 'w' : G.g.saved : '', v => { $('ws').textContent = { s: '혼자 연습은 저장되지 않습니다.', g: '손님이라 기록이 저장되지 않습니다.', w: '기록을 저장하는 중', 1: '기록을 저장했습니다.', 0: '기록을 저장하지 못했습니다.' }[v] || ''; if (v === 1) ACC.refresh(); });
 }
 // 결과 화면: 사람마다 준 피해, 받은 피해, 쓰러짐, 살림. 인원수마다 가장 빠른 기록을 이 기기에 적어 둔다
 const clock = s => (s > 59 ? (s / 60 | 0) + '분 ' : '') + s % 60 + '초';
 function results(E) {
-  const n = E.p.length, best = { ...(mem.best || {}) }, old = best[n], fresh = !old || E.s < old; if (fresh) { best[n] = E.s; save({ best }); }
+  const n = E.p.length, mine = G.ch !== null && G.code, best = { ...(mine ? ACC.me?.ch[G.ch]?.best : mem.best) }, old = best[n], fresh = !old || E.s < old; if (fresh && !mine) { best[n] = E.s; save({ best }); }
   $('wt').innerHTML = `${n}명이 <b>${clock(E.s)}</b> 만에 재의 왕을 쓰러뜨렸습니다.<br>${fresh ? old ? `새 기록입니다. 지난 기록 ${clock(old)}` : `${n}명 첫 기록입니다` : `${n}명 최고 기록 ${clock(old)}`} · 처치 ${E.k}`;
   const top = Math.max(...E.p.map(p => p[3])), T = $('rows'); T.replaceChildren(...E.p.slice().sort((a, b) => b[3] - a[3]).map(p => { const r = document.createElement('tr'), c = CLASSES[p[1]]; r.style.setProperty('--k', c.bg); r.append(...[p[2] || '모험가', c.name, p[3], p[4], p[5], p[6]].map((v, i) => { const d = document.createElement(i ? 'td' : 'th'); d.textContent = typeof v === 'number' ? Math.round(v).toLocaleString('ko') : v; if (i === 2 && p[3] === top) d.className = 'top'; return d; })); return r; }));
 }
@@ -115,7 +120,8 @@ let last = 0, cA = 0, fps = 0, sent = 0, tS = 0; const tags = new Map(), IDLE = 
 const label = (p, x, y) => { let s = tags.get(p.id); if (!s) { s = document.createElement('span'); $('names').append(s); tags.set(p.id, s); } const s1 = V.says.findLast?.(q => q.id === p.id), n = p.dead > 0 ? p.res ? '살리는 중' : p.me ? p.n : `${p.n} 쓰러짐` : p.away ? p.n + ' (연결 끊김)' : s1 && s1.s === '피함' ? '피함!' : p.n; if (s.textContent !== n) s.textContent = n; s.style.color = CLASSES[p.c].bg; s.style.transform = `translate(${x * V.px}px,${y * V.px}px) translate(-50%,-100%)`; };
 function loop(t) {
   requestAnimationFrame(loop); const ms = Math.min(250, t - (last || t)), dt = ms / 1000; last = t; if (!G) { IDLE[0].c = job; V.draw(IDLE, dt); for (const s of tags.values()) s.remove(); tags.clear(); return; }
-  const all = [{ l: G.link, g: G.g }, ...(G.bots || [])], now = performance.now(); for (const o of all) o.l.pump(now); if (G.srv) { G.a += ms; while (G.a >= SIM.STEP) { G.a -= SIM.STEP; G.srv.step(); } } cA += ms; while (cA >= SIM.STEP) { cA -= SIM.STEP; const A = G.g.step(input(), now), me = G.g.me; if (A) { const P1 = { ...me, id: G.g.id, c: job, me: 1 }; A.s ? V.cast(P1, A.s, A.i, G.g.world.foes) : V.swing(P1, me.co, G.g.world.foes); } for (const b of G.bots || []) { b.g.view(now, 1, SIM.STEP / 1000); b.g.step(b.w.input(), now); } }
+  const all = [{ l: G.link, g: G.g }, ...(G.bots || [])], now = performance.now(); for (const o of all) o.l.pump(now); if (G.g.cls !== job) choose(G.g.cls);   // 직업은 서버가 알려 준 것을 따른다
+  if (G.srv) { G.a += ms; while (G.a >= SIM.STEP) { G.a -= SIM.STEP; G.srv.step(); } } cA += ms; while (cA >= SIM.STEP) { cA -= SIM.STEP; const A = G.g.step(input(), now), me = G.g.me; if (A) { const P1 = { ...me, id: G.g.id, c: job, me: 1 }; A.s ? V.cast(P1, A.s, A.i, G.g.world.foes) : V.swing(P1, me.co, G.g.world.foes); } for (const b of G.bots || []) { b.g.view(now, 1, SIM.STEP / 1000); b.g.step(b.w.input(), now); } }
   const L = G.g.view(now, cA / SIM.STEP, dt); V.draw(L, dt, $('srv').checked && G.g.srv, G.g.world); hud(L); const seen = new Set(); for (const [p, x, y] of V.spots) { seen.add(p.id); label(p, x, y); }   // 폭발, 감전, 빙결 글자
   for (const w of V.words) { let s = tags.get(w.id); if (!s) { s = document.createElement('span'); s.className = 'react'; s.textContent = w.s; s.style.color = w.c; $('names').append(s); tags.set(w.id, s); } s.style.transform = `translate(${w.sx * V.px}px,${w.sy * V.px}px) translate(-50%,-100%)`; s.style.opacity = Math.min(1, (0.9 - w.t) * 4); seen.add(w.id); }
   fps++; if (t - tS > 1000) { const q = G.g.stat; if (G.srv) G.g.ping(now); $('who').innerHTML = G.code ? `방 코드 <b>${G.code}</b> · ${L.length}/4명` : '혼자 연습'; $('d1').textContent = (q.rtt / 1000).toFixed(2) + '초'; $('d2').textContent = q.fix + '번'; slow(Math.round(fps * 1000 / (t - tS))); $('d5').textContent = q.back + '번'; $('d3').textContent = Math.max(0, q.sent - sent); $('d4').textContent = Math.round(fps * 1000 / (t - tS)); sent = q.sent; fps = 0; tS = t; }
@@ -125,7 +131,9 @@ function loop(t) {
 const jobs = [...[0, 1, 2, 3].map(i => ['husk', 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => ['husk', 'walk', i]), ...[0, 1, 2].map(i => ['husk', 'atk', i])].concat(['archer', 'hound'].flatMap(k => [...[0, 1, 2, 3].map(i => [k, 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => [k, 'walk', i]), ...[0, 1, 2].map(i => [k, 'atk', i])]), SIM.ROOMS.map((_, i) => [i]), CLASSES.flatMap(c => SPR.names(c.id).map(n => ['pose', c.id, n])),  SPR.KING.map(q => ['king', ...q]),CLASSES.flatMap(c => [...(c.id === 'gunslinger' ? [['idle', 4], ['walk', 6], ['atk', 3]].flatMap(([s, n]) => Array.from({ length: n }, (_, i) => [c.id, s, i, 'rifle'])) : []), ...[0, 1, 2].map(i => [c.id, 'atk', i]), ...[0, 1, 2, 3].map(i => [c.id, 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => [c.id, 'walk', i])])), total = jobs.length;
 function prep() {
   const e = performance.now() + 24; while (jobs.length && performance.now() < e) { const [a, b, i, w] = jobs.shift(); a === 'king' ? SPR.king(b, i) : a === 'pose' ? SPR.posed(b) && SPR.stance(b, i) : b ? SPR.frame(a, b, i, w || '') : V.build(a); } $('bar').style.width = (1 - jobs.length / total) * 100 + '%'; if (jobs.length) return requestAnimationFrame(prep);
-  document.querySelectorAll('.job').forEach(b => { const x = b.firstChild.getContext('2d'), id = CLASSES[b.dataset.c].id; if (!SPR.card(x, id, 110, 100, 55, 30)) x.drawImage(SPR.frame(id, 'idle', 0, ''), 34, 28, 110, 100, 0, 0, 110, 100); });
-  $('load').remove(); $('nick').value = mem.n || ''; const h = location.hash.slice(1); home(/^\d{4}$/.test(h) ? '초대받은 방입니다. 직업과 이름을 정하고 들어가기를 누르세요.' : ''); if (/^\d{4}$/.test(h)) { $('code').value = h; $('join').className = 'main'; $('make').className = ''; } choose(job); requestAnimationFrame(loop); const s = seatOf(); if (s && (!h || h === s.code)) enter(s.code, false, s.key);
+  document.querySelectorAll('.job[data-c]').forEach(b => face(b.firstChild, CLASSES[b.dataset.c].id)); Promise.race([known, new Promise(ok => setTimeout(ok, 5000))]).then(open);
+}
+function open() {
+  $('load').remove(); $('nick').value = mem.n || ''; const h = location.hash.slice(1); home(/^\d{4}$/.test(h) ? ACC.who === 'none' ? '초대받은 방입니다. 로그인하거나 손님으로 들어가세요.' : '초대받은 방입니다. 들어가기를 누르세요.' : ''); if (/^\d{4}$/.test(h)) { $('code').value = h; $('join').className = 'main'; $('make').className = ''; } requestAnimationFrame(loop); const s = seatOf(); if (s && (!h || h === s.code) && (s.ch == null || ACC.me?.ch[s.ch])) { if (s.ch == null) ACC.guest(); else ACC.pick(s.ch); enter(s.code, false, s.key); }
 }
 SPR.ready.then(() => requestAnimationFrame(prep)); globalThis.GAME = { get now() { return G; } };

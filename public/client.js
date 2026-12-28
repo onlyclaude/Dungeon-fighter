@@ -4,7 +4,7 @@ import { SIM } from './sim.js';
 const lim = (v, a, b) => Math.max(a, Math.min(b, v));
 export class GameClient {
   constructor(link, name, cls) { this.link = link; this.name = name; this.cls = cls; this.id = 0; this.key = null; this.me = null; this.prev = null; this.seq = 0; this.who = new Map(); this.peers = new Map(); this.err = [0, 0]; this.stat = { fix: 0, maxFix: 0, sent: 0, rtt: 0, back: 0 }; this.fresh(); link.onmessage = (s, now) => this.recv(JSON.parse(s), now); }
-  fresh() { this.pend = []; this.out = []; this.snaps = []; this.off = null; this.jit = 0; this.play = null; this.last = 0; this.told = 0; this.srv = null; this.now = []; this.world = { foes: [], ev: [], zones: [], pals: [], k: 0, stage: null }; this.end = null; }
+  fresh() { this.pend = []; this.out = []; this.snaps = []; this.off = null; this.jit = 0; this.play = null; this.last = 0; this.told = 0; this.srv = null; this.now = []; this.saved = null; this.world = { foes: [], ev: [], zones: [], pals: [], k: 0, stage: null }; this.end = null; }
   hello() { return { t: 'join', key: this.key, n: this.name, c: this.cls }; }
   send(o) { this.stat.sent++; this.link.send(JSON.stringify(o)); }
   // 던전을 끝낸 뒤 처음부터 다시
@@ -14,10 +14,10 @@ export class GameClient {
   recv(m, now) {
     this.heard = now;
     if (m.t === 'hi') { // 처음이든 다시든, 서버가 기억하는 상태에서 시작한다
-      const old = this.me; this.fresh(); this.id = m.id; this.key = m.key; this.ver = m.v; this.seq = m.s; this.me = this.body(m.b, m.o); this.prev = { ...this.me }; if (m.back) this.stat.back++;
+      const old = this.me; this.fresh(); this.id = m.id; this.key = m.key; if (m.c !== undefined) { this.cls = m.c; this.name = m.n; } this.ver = m.v; this.seq = m.s; this.me = this.body(m.b, m.o); this.prev = { ...this.me }; if (m.back) this.stat.back++;
       this.err = [0, 0]; if (old && Math.hypot(old.x - this.me.x, old.y - this.me.y) < 300) this.err = [old.x - this.me.x, old.y - this.me.y];
     }
-    if (m.t === 'who') this.who = new Map(m.p.map(([id, c, n, a]) => [id, { c, n, away: a }])); if (m.t === 'end') this.end = m; if (m.t === 'pong') this.stat.rtt = now - m.a; if (m.t !== 's') return;
+    if (m.t === 'who') this.who = new Map(m.p.map(([id, c, n, a]) => [id, { c, n, away: a }])); if (m.t === 'end') { this.end = m; this.saved = null; } if (m.t === 'saved') this.saved = m.ok; if (m.t === 'pong') this.stat.rtt = now - m.a; if (m.t !== 's') return;
     const T = m.k * SIM.STEP, d = now - T; if (this.off === null) this.off = d; this.jit += (Math.min(70, Math.abs(d - this.off)) - this.jit) * .05; this.off += (d - this.off) * (d < this.off ? .2 : .01);
     const L = this.snaps, S = { T, w: m.w, v: m.v, p: new Map(m.p.map(a => [a[0], a])), e: new Map(m.e.map(a => [a[0], a])), q: new Map((m.m || []).map(a => [a[0], a])) }; if (L.length && T - L[L.length - 1].T > 150) L.push({ ...L[L.length - 1], T: T - SIM.STEP * 2, v: [] }); L.push(S); while (L.length > 90) L.shift(); if (!this.told && this.play !== null) { this.told = 1; this.ping(now); }   // 들어오자마자 내 지연을 알려 준다
     for (const v of m.v) if (this.mine(v)) this.now.push(v);                         // 나와 관련된 일은 기다리지 않고 바로 보여 준다
@@ -73,7 +73,7 @@ export class GameClient {
 }
 // 인터넷 연결. 끊기면 60초 동안 스스로 다시 잇는다. 받은 시각을 적어 두었다가 화면을 그리기 직전에 처리한다.
 export class NetLink {
-  constructor(url, fresh, on) { this.url = url; this.mk = fresh ? '?new=1' : ''; this.on = on; this.box = []; this.state = 'join'; this.ever = false; this.tries = 0; this.since = 0; queueMicrotask(() => this.dial()); }
+  constructor(url, fresh, on) { this.url = url; this.mk = fresh ? (url.includes('?') ? '&' : '?') + 'new=1' : ''; this.on = on; this.box = []; this.state = 'join'; this.ever = false; this.tries = 0; this.since = 0; queueMicrotask(() => this.dial()); }
   dial() {
     if (this.state === 'end') return; clearTimeout(this.rt); const w = this.ws = new WebSocket(this.url + this.mk); let first = true; this.tm = setTimeout(() => this.fail(w, 'slow'), 7000);
     w.onopen = () => w.send(JSON.stringify(this.hello())); w.onerror = () => this.fail(w, 'fail'); w.onclose = e => e.code === 4001 ? w === this.ws && this.stop('moved') : this.fail(w, 'fail');

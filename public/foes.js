@@ -41,7 +41,7 @@ export class Battle {
   cleared() {
     this.part++; const end = this.part >= this.map.groups.length, k = end ? .4 : .15; this.calm = 70; this.ev.push(['c', this.wave]);
     if (end) for (const p of this.all()) if (p.dead > 0) this.raise(p, .3); this.mend(k);
-    if (end) { this.open = this.at === SIM.ROOMS.length - 1 ? 2 : 1; this.lanes = []; this.zones = []; if (this.open === 2) { this.took = Math.round((this.tick - this.began) / SIM.RATE); this.room.all(() => this.score()); } }
+    if (end) { this.open = this.at === SIM.ROOMS.length - 1 ? 2 : 1; this.lanes = []; this.zones = []; if (this.open === 2) { this.took = Math.round((this.tick - this.began) / SIM.RATE); this.room.all(() => this.score()); this.room.won?.(this); } }
   }
   // 모두의 체력을 조금 채운다
   mend(k) { for (const p of this.all()) if (!(p.dead > 0)) { const h = SIM.KIT[p.c].hp, g = Math.min(h - p.hp, Math.round(h * k)); if (g > 0) { p.hp += g; this.ev.push(['g', p.id, g]); } } }
