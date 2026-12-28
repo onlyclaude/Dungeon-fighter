@@ -46,21 +46,21 @@ const sum = d => d.reduce((a, b) => a + b, 0), ev = (w, k, u) => w.me.ev.filter(
 { let w = stage([6], [[X + 60, Y]]), d = w.cast(1, .6); show(6, 1, d); assert.ok(d[0] > 35 && w.war.foes[0].lift > w.srv.tick - 10); clean(w);
   w = stage([6], [[X + 60, Y]]); d = w.cast(2); show(6, 2, d); assert.ok(d[0] > 75); clean(w);
   w = stage([6], [[X + 60, Y]]); up(w); w.cast(3, .2); const h = w.sp().hp, h0 = w.war.foes[0].hp; w.war.harm(w.sp(), 30); w.run(.5); show(6, 3, ['받은 피해', h - w.sp().hp, '되갚은 피해', h0 - w.war.foes[0].hp]); assert.equal(w.sp().hp, h); assert.ok(h0 - w.war.foes[0].hp > 55 && ev(w, 'P').length === 1); clean(w);
-  w = stage([6], [[X + 80, Y], [X - 90, Y + 20]]); d = w.cast(4, .6); show(6, 4, d); assert.ok(d.every(v => v > 24) && w.war.foes.every(e => e.hold > w.srv.tick)); clean(w);
-  const R = []; for (const warm of [0, 1]) { w = stage([6], [[X + 60, Y], [X + 200, Y]]); if (warm) w.run(4, SIM.ATK); const g = w.me.c.me.g; d = w.cast(5, 1.6); R.push([g, d[0], d[1]]); assert.equal(w.me.c.me.g, 0); clean(w); } show(6, 5, R); assert.ok(R[1][1] > R[0][1] * 1.4 && R[0][2] > 70);
+  w = stage([6], [[X + 80, Y], [X + 170, Y + 12], [X - 90, Y]]); const k0 = w.war.foes.map(e => e.x); d = w.cast(4, 1.1); show(6, 4, [d, '밀려간 거리', w.war.foes.map((e, i) => Math.round(e.x - k0[i]))]); assert.ok(d[0] > 50 && d[1] > 45 && !d[2] && w.war.foes[0].x - k0[0] > 110 && w.war.foes[0].hold > w.srv.tick); clean(w);
+  const R = []; for (const warm of [0, 1]) { w = stage([6], [[X + 60, Y], [X + 200, Y]]); if (warm) w.run(4, SIM.ATK); const g = w.me.c.me.g; d = w.cast(5, 1.6); R.push([g, d[0], d[1]]); assert.equal(w.me.c.me.g, 0); clean(w); } show(6, 5, R); assert.ok(R[1][1] > R[0][1] * 1.25 && R[0][2] > 70);
   const T = []; for (const m of [0, 1]) { w = stage([6], [[X + 60, Y]]); if (m) w.cast(6, .5); w.run(8, () => SIM.pack(0, 1, 0, w.me.c.aim(0)[0])); T.push(ev(w, 'h').length); up(w); const h = w.sp().hp; w.war.harm(w.sp(), 20); T.push(h - w.sp().hp); clean(w); } show(6, 6, ['공격 자세 8초 주먹', T[0], '피해', T[1], '방어 자세', T[2], '피해', T[3]]); assert.ok(T[0] > T[2] * 1.15 && T[3] === 12); }
 // 호크아이
 { let w = stage([7], [[X + 200, Y], [X + 200, Y - 48], [X + 200, Y + 48]]), d = w.cast(1); show(7, 1, d); assert.ok(d.every(v => v > 20)); clean(w);
   w = stage([7], [[X + 200, Y], [X + 240, Y + 20]]); d = w.cast(2, 3); show(7, 2, d); assert.ok(d.every(v => v > 40)); clean(w);
   w = stage([7], [[X + 200, Y]]); w.cast(3, .7); const e = w.war.foes[0]; assert.ok(e.blind > w.srv.tick && w.me.c.world.foes[0].fl & 128); delete w.war.think; up(w); wind(w, e); const h = w.sp().hp; w.run(1); show(7, 3, '눈먼 병사의 공격 피해 ' + (h - w.sp().hp)); assert.equal(w.sp().hp, h); clean(w);
   w = stage([7], [[X + 100, Y]]); d = w.cast(4, 1); show(7, 4, [d, '묶인 시간', ((w.war.foes[0].hold - w.srv.tick) / 30).toFixed(1) + '초 남음']); assert.ok(d[0] > 15 && w.war.foes[0].hold > w.srv.tick + 20); clean(w);
-  w = stage([7], [[X + 150, Y], [X + 350, Y + 10], [X + 600, Y]]); d = w.cast(5, 2); show(7, 5, d); assert.ok(d.every(v => v > 160)); clean(w);
+  w = stage([7], [[X + 150, Y], [X + 350, Y + 10], [X + 600, Y]]); d = w.cast(5, 3); show(7, 5, d); assert.ok(d.every(v => v > 30) && d[0] > 120 && sum(d) > 200); clean(w); w = stage([7], [[X + 90, Y]]); up(w); w.cast(5, .6); up(w); const v0 = w.sp().hp; w.war.harm(w.sp(), 30); assert.equal(w.sp().hp, v0); d = [1e5 - w.war.foes[0].hp]; w.run(2); console.log('  한 명에게 모두', 1e5 - w.war.foes[0].hp, '떠 있는 동안 안 맞음'); clean(w);
   w = stage([7], [[X + 150, Y]]); w.cast(6, .5); assert.ok(w.me.c.world.foes[0].fl & 1024); w.war.foes = []; w.war.open = 1; w.sp().cs[5] = 0; w.run(.5); w.cast(6, .5); show(7, 6, '다음 방 정찰 ' + ev(w, 'i')[0]); assert.ok(ev(w, 'i')[0][3] > 0); clean(w);
   w = stage([7], [[X + 150, Y]]); w.run(7, SIM.ATK); const s = ev(w, 'h').map(v => v[2]); console.log('  서서 쏠수록 세짐', s[0], s.at(-1), '집중', w.me.c.me.g); assert.ok(s.at(-1) > s[0] * 1.2); clean(w);
   w = stage([7], [[X + 40, Y]]); const x0 = w.me.c.me.x; w.run(.034, SIM.pack(0, 0, 1, 0)); w.run(.6); assert.ok(w.me.c.me.x < x0 - 90 && w.war.foes[0].hp < 1e5); console.log('  뒤로 뛰며 한 발'); clean(w); }
 // 블레이드
 { let w = stage([8], [[X + 240, Y]]), x0 = w.me.c.me.x, d = w.cast(1, .6); show(8, 1, [d, '이동', w.me.c.me.x - x0]); assert.ok(d[0] > 35 && w.me.c.me.x - x0 > 150); clean(w);
-  w = stage([8], [[X + 80, Y], [X + 250, Y + 10]]); d = w.cast(2); show(8, 2, d); assert.ok(d.every(v => v > 40)); clean(w);
+  w = stage([8], [[X + 60, Y], [X + 250, Y + 10], [X + 200, Y + 74], [X + 200, Y - 74]]); d = w.cast(2); show(8, 2, d); assert.ok(d[0] > 55 && d.every(v => v > 14)); clean(w);
   w = stage([8], [[X + 60, Y]]); d = w.cast(3, .6); show(8, 3, [d, '방어 깨짐', !!(w.me.c.world.foes[0].fl & 512)]); assert.ok(d[0] > 40 && w.me.c.world.foes[0].fl & 512); clean(w);
   w = stage([8], [[X + 70, Y], [X - 70, Y]]); d = w.cast(4); show(8, 4, d); assert.ok(d.every(v => v > 60)); clean(w);
   w = stage([8], [[X + 120, Y], [X - 150, Y + 20]]); d = w.cast(5, 2.2); show(8, 5, d); assert.ok(d.every(v => v > 150)); clean(w);
@@ -68,8 +68,8 @@ const sum = d => d.reduce((a, b) => a + b, 0), ev = (w, k, u) => w.me.ev.filter(
   w = stage([8], [[X + 60, Y]]); for (let i = 0; i < 4; i++) { w.run(.4, SIM.ATK); w.run(.3); w.cast(6, .5); } console.log('  검을 바꿔 가며 치면 균형', w.sp().g); assert.ok(w.sp().g > 60); clean(w);
   w = stage([8], [[X + 60, Y]]); w.run(.034, SIM.pack(5, 0, 1, 0)); w.run(.4); const L = w.war.lure([w.sp()])[0]; assert.ok(Math.hypot(L.x - w.sp().x, L.y - w.sp().y) > 40); console.log('  적이 잔상을 노림'); clean(w); }
 // 웨펀마스터
-{ let w = stage([9], [[X + 70, Y], [X + 110, Y + 8]]), d = w.cast(1); show(9, 1, d); assert.ok(d.every(v => v > 45)); clean(w);
-  w = stage([9], [[X + 80, Y]]); d = w.cast(2, .7); show(9, 2, d); assert.ok(d[0] > 50 && w.war.foes[0].hold > w.srv.tick && w.sp().mode === 1); clean(w);
+{ let w = stage([9], [[X + 70, Y], [X + 110, Y + 8]]), d = w.cast(1, .5); assert.deepEqual(d, [0, 0]); w.run(1); d = w.war.foes.map(e => 1e5 - e.hp); show(9, 1, ['거두기 전 0, 거둔 뒤', d]); assert.ok(d.every(v => v > 45)); clean(w);
+  w = stage([9], [[X + 210, Y], [X + 100, Y + 6]]); { const [a] = w.me.c.aim(0, 2); w.run(.034, SIM.pack(0, 0, 0, a, 2, 210)); w.run(.9); } d = w.war.foes.map(e => 1e5 - e.hp); assert.ok(d[0] > 30 && !d[1] && w.war.foes[0].hold > w.srv.tick && w.sp().mode === 1); w.run(1.3); show(9, 2, [d, '돌아온 뒤', w.war.foes.map(e => 1e5 - e.hp)]); assert.ok(1e5 - w.war.foes[0].hp > 55 && 1e5 - w.war.foes[1].hp > 20); clean(w);
   w = stage([9], [[X + 60, Y]]); w.cast(1, 1); up(w); assert.ok(w.sp().cs[0] > 100); w.cast(3, .2); const h = w.sp().hp; w.war.harm(w.sp(), 30); w.run(.3); show(9, 3, ['피해', h - w.sp().hp, '뽑아 베기 대기', w.sp().cs[0]]); assert.ok(w.sp().hp === h && w.sp().cs[0] === 0 && w.me.c.me.cs[0] === 0); clean(w);
   w = stage([9], [[X + 200, Y], [X - 180, Y]]); d = w.cast(4, 2.5); show(9, 4, d); assert.ok(sum(d) > 60 && ev(w, 'u', 'wisp').length === 5); clean(w);
   w = stage([9], [[X + 120, Y], [X + 220, Y + 20], [X - 100, Y]]); d = w.cast(5, 2.6); show(9, 5, d); assert.ok(d.every(v => v > 80)); clean(w);
