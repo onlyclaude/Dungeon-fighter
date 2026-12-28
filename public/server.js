@@ -12,8 +12,8 @@ export class RoomServer {
     this.sweep(); let p = hello.key ? [...this.players.values()].find(q => q.key === hello.key) : null; const back = !!p;
     if (!p) {
       if (this.players.size >= 4) { send(JSON.stringify({ t: 'full' })); return 0; }
-      const used = [...this.players.values()].map(q => q.slot), slot = [0, 1, 2, 3].find(s => !used.includes(s)), [x, y] = SIM.ROOM.spawn[slot], id = this.next++;
-      p = { ...SIM.newBody(x, y), id, slot, key: newKey(), seq: 0, tok: 30, c: 0, n: '', inv: 60, lag: 6, safe: 0, hp: 0, sh: 0, shT: 0 }; this.players.set(id, p);
+      const used = [...this.players.values()].map(q => q.slot), slot = [0, 1, 2, 3].find(s => !used.includes(s)), R = this.war.map, [x, y] = R.spawn[slot], id = this.next++;
+      p = { ...SIM.newBody(R.ox + x, y), id, slot, key: newKey(), seq: 0, tok: 30, c: 0, n: '', inv: 60, lag: 6, safe: 0, hp: 0, sh: 0, shT: 0 }; this.players.set(id, p);
     }
     Object.assign(p, { send, q: [], wait: 0, m: 0, act: 0, at: 0, idle: 0, away: 0 }); this.look(p, hello); if (!p.hp && !p.dead) p.hp = SIM.KIT[p.c].hp;
     send(JSON.stringify({ t: 'hi', v: SIM.VER, id: p.id, key: p.key, b: this.row(p), o: this.own(p), s: p.seq, back })); this.who(); this.quiet = 0; return p.id;
@@ -26,6 +26,7 @@ export class RoomServer {
   receive(id, raw) {
     const p = this.players.get(id); if (!p || raw.length > 2000) return; let m; try { m = JSON.parse(raw); } catch { return; } if (!m) return; this.stats.got++;
     if (m.t === 'me') { this.look(p, m); this.who(); }
+    if (m.t === 'again') this.war.again();
     if (m.t === 'ping' && m.k > 0 && !p.q.length) this.eye(p, m.k);
     if (m.t === 'ping') p.send(JSON.stringify({ t: 'pong', a: +m.a || 0 }));
     // 누른 방향을 순서대로 쌓는다: [시작 번호, 방향, 방향, ...]
@@ -34,7 +35,7 @@ export class RoomServer {
   // 이 사람이 화면에서 보고 있는 때와 지금의 차이. 입력을 실제로 처리하는 순간에 잰다
   eye(p, k) { p.lag = Math.max(0, Math.min(18, this.tick - k)); }
   step() {
-    this.tick++; let moved = this.war.foes.length > 0; if (this.tick % 30 === 0) this.sweep();
+    this.tick++; const G = this.war; let moved = G.foes.length > 0 || G.go > 0 || G.wipe > 0 || G.lanes.length > 0; if (this.tick % 30 === 0) this.sweep();
     for (const p of this.players.values()) {
       if (p.away) continue; p.tok = Math.min(45, p.tok + 1); if (p.wait > 0) { p.wait--; continue; }       // 조금 모아 두고 고르게 꺼내 쓴다
       // 밀린 입력은 순간 이동처럼 보이지 않게 1.3배에서 2배 빠르기로 천천히 따라잡는다
@@ -51,8 +52,8 @@ export class RoomServer {
   marks(e) { const t = this.tick, h = t < e.hold; return (e.burn ? 1 : 0) | (e.slow > t ? 2 : 0) | (h && !e.ice ? 4 : 0) | (h && e.ice ? 8 : 0) | (e.mark > t ? 16 : 0) | (e.taunt > t ? 32 : 0); }
   own(p) { return [p.ct, p.cd, p.dd, p.g, p.fury, p.crit, p.load, p.am, p.cs]; }
   snap() {
-    const w = this.war, a = JSON.stringify([...this.players.values()].map(p => this.row(p))), e = JSON.stringify(w.foes.map(o => [o.id, Math.round(o.x * 4) / 4, Math.round(o.y * 4) / 4, o.f, o.st, o.t, o.hp, o.max, this.marks(o)])), v = JSON.stringify(w.ev); w.ev = [];
-    this.all(p => `{"t":"s","k":${this.tick},"a":${p.seq},"o":${JSON.stringify(this.own(p))},"w":${w.wave},"p":${a},"e":${e},"v":${v}}`);
+    const w = this.war, a = JSON.stringify([...this.players.values()].map(p => this.row(p))), e = JSON.stringify(w.foes.map(o => [o.id, Math.round(o.x * 4) / 4, Math.round(o.y * 4) / 4, o.f, o.st, o.t, o.hp, o.max, this.marks(o), o.k || 0, o.st === 2 && o.k ? Math.round(o.a * 100) / 100 : 0])), v = JSON.stringify(w.ev); w.ev = [];
+    this.all(p => `{"t":"s","k":${this.tick},"a":${p.seq},"o":${JSON.stringify(this.own(p))},"w":[${w.at},${w.part},${w.map.groups.length},${w.open},${w.go},${w.near},${w.wipe},${w.took},${w.kills}],"p":${a},"e":${e},"v":${v}}`);
   }
   who() { const s = JSON.stringify({ t: 'who', p: [...this.players.values()].map(p => [p.id, p.c, p.n, p.away ? 1 : 0]) }); this.all(() => s); }
 }

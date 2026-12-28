@@ -5,6 +5,7 @@ import { RoomServer } from '../public/server.js';
 import { GameClient, SlowLink } from '../public/client.js';
 import { CLASSES } from '../public/classes.js';
 const dt = 1000 / 60;
+SIM.ROOM.spawn = [[640, 300], [720, 300], [600, 340], [760, 340]];   // 시험은 방 가운데에서 한다
 function stage(cls, foes, hp = 1e5) {
   const w = { now: 0, s: 0, k: 0, press: 0, log: [] }; w.srv = new RoomServer(() => w.now); const W = w.srv.war; W.spawn = function () { for (const [x, y] of foes) this.foes.push({ id: ++this.next, x, y, f: -1, st: 1, t: this.tick, hp, max: hp, vx: 0, vy: 0, who: 0, past: [], home: [x, y] }); }; W.think = e => { if (e.st !== 4) e.vx = e.vy = 0; }; W.calm = 1;
   w.P = cls.map((c, i) => { const l = new SlowLink(w.srv, { rtt: 120, jitter: 10 }), g = new GameClient(l, 'p' + i, c); l.open(g.hello()); return { l, c: g, ev: [] }; }); w.me = w.P[0]; w.war = W; w.sp = () => w.srv.players.get(w.me.c.id);

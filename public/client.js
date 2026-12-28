@@ -4,9 +4,11 @@ import { SIM } from './sim.js';
 const lim = (v, a, b) => Math.max(a, Math.min(b, v));
 export class GameClient {
   constructor(link, name, cls) { this.link = link; this.name = name; this.cls = cls; this.id = 0; this.key = null; this.me = null; this.prev = null; this.seq = 0; this.who = new Map(); this.peers = new Map(); this.err = [0, 0]; this.stat = { fix: 0, maxFix: 0, sent: 0, rtt: 0, back: 0 }; this.fresh(); link.onmessage = (s, now) => this.recv(JSON.parse(s), now); }
-  fresh() { this.pend = []; this.out = []; this.snaps = []; this.off = null; this.jit = 0; this.play = null; this.last = 0; this.told = 0; this.srv = null; this.now = []; this.world = { foes: [], ev: [], wave: 0 }; }
+  fresh() { this.pend = []; this.out = []; this.snaps = []; this.off = null; this.jit = 0; this.play = null; this.last = 0; this.told = 0; this.srv = null; this.now = []; this.world = { foes: [], ev: [], k: 0, stage: null }; }
   hello() { return { t: 'join', key: this.key, n: this.name, c: this.cls }; }
   send(o) { this.stat.sent++; this.link.send(JSON.stringify(o)); }
+  // 던전을 끝낸 뒤 처음부터 다시
+  again() { this.send({ t: 'again' }); }
   setClass(c) { this.cls = c; if (this.id) this.send({ t: 'me', c }); }
   body(r, o) { return { x: r[1], y: r[2], f: r[3], m: r[4], act: r[5], at: r[6], co: r[7], aim: r[8], hp: r[9], dead: r[10], sk: r[11], mode: r[12], sh: r[13], dst: r[15], ct: o[0], cd: o[1], dd: o[2], g: o[3], fury: o[4], crit: o[5], load: o[6], am: [...o[7]], cs: [...o[8]] }; }
   recv(m, now) {
@@ -20,10 +22,10 @@ export class GameClient {
     const L = this.snaps, S = { T, w: m.w, v: m.v, p: new Map(m.p.map(a => [a[0], a])), e: new Map(m.e.map(a => [a[0], a])) }; if (L.length && T - L[L.length - 1].T > 150) L.push({ ...L[L.length - 1], T: T - SIM.STEP * 2, v: [] }); L.push(S); while (L.length > 90) L.shift(); if (!this.told && this.play !== null) { this.told = 1; this.ping(now); }   // 들어오자마자 내 지연을 알려 준다
     for (const v of m.v) if (this.mine(v)) this.now.push(v);                         // 나와 관련된 일은 기다리지 않고 바로 보여 준다
     const s = S.p.get(this.id); if (!s || !this.me) return; while (this.pend.length && this.pend[0][0] <= m.a) this.pend.shift();
-    const r = this.body(s, m.o), up = this.me.dead > 0 && r.dead <= 0; this.srv = { x: r.x, y: r.y }; for (const [, q] of this.pend) SIM.act(r, q, this.cls); const ex = this.me.x - r.x, ey = this.me.y - r.y, e = Math.hypot(ex, ey);
+    const r = this.body(s, m.o), up = this.me.dead > 0 && r.dead <= 0 || SIM.where(this.me.x) !== SIM.where(r.x); this.srv = { x: r.x, y: r.y }; for (const [, q] of this.pend) SIM.act(r, q, this.cls); const ex = this.me.x - r.x, ey = this.me.y - r.y, e = Math.hypot(ex, ey);
     if (e > .02 && !up) { this.stat.fix++; this.stat.maxFix = Math.max(this.stat.maxFix, e); this.prev.x -= ex; this.prev.y -= ey; if (e < 160) { this.err[0] += ex; this.err[1] += ey; } } if (up) { this.prev = { ...r }; this.err = [0, 0]; } this.me = r;
   }
-  mine(v) { return v[0] === 'h' ? v[3] === this.id : 'omdrgs'.includes(v[0]) && v[1] === this.id; }
+  mine(v) { return v[0] === 'h' || v[0] === 'z' ? v[3] === this.id : 'omdrgs'.includes(v[0]) && v[1] === this.id; }
   // 1초에 30번: 입력을 바로 적용한다. 바뀌면 바로 보내고, 그대로면 두 칸씩 묶어 보낸다
   step(n, now) {
     if (!this.me) return null; if (this.link.dead || now - this.heard > 900) n = 0;                       // 서버 소식이 없으면 멈춰서, 나중에 크게 밀려나지 않게 한다
@@ -48,7 +50,7 @@ export class GameClient {
     const L = this.snaps; if (!L.length) return out; const was = this.play, T = this.clock(now, dt); let i = L.length - 1; while (i > 0 && L[i].T > T) i--; const A = L[i], B = L[i + 1], N = B || A, over = B ? 0 : lim((T - A.T) / SIM.STEP, 0, 3), t = B ? lim((T - A.T) / (B.T - A.T), 0, 1) : 0;
     // 방금 지나간 시각에 있었던 일들
     if (was !== null && T - was < 1500) for (const s of L) if (s.T > was && s.T <= T) for (const v of s.v) if (!this.mine(v) && !('ak'.includes(v[0]) && v[1] === this.id)) W.ev.push(v[0] === 'a' ? ['a', v[1], s.p.get(v[1])] : v[0] === 'k' ? ['k', v[1], s.p.get(v[1]), v[2], v[3]] : v);
-    const lerp = (id, a, b, P) => { let x = a[1] + (b[1] - a[1]) * t, y = a[2] + (b[2] - a[2]) * t; if (over && i > 0) { const z = P(L[i - 1]).get(id); if (z) { const nx = x + (a[1] - z[1]) * over, ny = y + (a[2] - z[2]) * over; if (Math.hypot(a[1] - z[1], a[2] - z[2]) < 12 && !SIM.hitAt(nx, ny)) { x = nx; y = ny; } } } return [x, y]; };
+    const lerp = (id, a, b, P) => { if (Math.abs(a[1] - b[1]) > 300) return [a[1], a[2]]; let x = a[1] + (b[1] - a[1]) * t, y = a[2] + (b[2] - a[2]) * t; if (over && i > 0) { const z = P(L[i - 1]).get(id); if (z) { const nx = x + (a[1] - z[1]) * over, ny = y + (a[2] - z[2]) * over; if (Math.hypot(a[1] - z[1], a[2] - z[2]) < 12 && !SIM.hitAt(nx, ny)) { x = nx; y = ny; } } } return [x, y]; };
     for (const [id, b] of N.p) {
       if (id === this.id) continue; const a = A.p.get(id) || b, [x, y] = lerp(id, a, b, s => s.p), m = b[4] || Math.hypot(a[1] - b[1], a[2] - b[2]) > .5 ? 1 : 0, fast = a[5] === 2 || b[5] === 2 ? 4 : 2;
       // 보이는 위치는 걷는 속도의 두 배보다 빨리 움직이지 않는다(회피할 때만 네 배). 어긋나도 순간 이동 대신 빠르게 뛰어서 맞춘다
@@ -56,7 +58,7 @@ export class GameClient {
       const w = this.who.get(id) || { c: 0, n: '' }; out.push({ id, x: q.x, y: q.y, f: b[3], m: w.away ? 0 : m || j * (1 - g) > 1 ? 1 : 0, act: a[5], at: a[6], co: a[7], aim: a[8], hp: a[9], dead: a[10], sk: a[11], mode: a[12], sh: a[13], fury: a[14], c: w.c, n: w.n, away: w.away });
     }
     for (const id of this.peers.keys()) if (!N.p.has(id)) this.peers.delete(id);
-    W.wave = N.w; W.k = T / SIM.STEP; W.foes = []; for (const [id, b] of N.e) { const a = A.e.get(id) || b, [x, y] = lerp(id, a, b, s => s.e); W.foes.push({ id, x, y, f: a[3], st: a[4], t: a[5], hp: a[6], max: a[7], fl: a[8], m: Math.hypot(a[1] - b[1], a[2] - b[2]) > .3 ? 1 : 0 }); } return out;
+    const g = N.w; W.stage = { at: g[0], part: g[1], parts: g[2], open: g[3], go: g[4], near: g[5], wipe: g[6], took: g[7], kills: g[8] }; W.k = T / SIM.STEP; W.foes = []; for (const [id, b] of N.e) { const a = A.e.get(id) || b, [x, y] = lerp(id, a, b, s => s.e); W.foes.push({ id, x, y, f: a[3], st: a[4], t: a[5], hp: a[6], max: a[7], fl: a[8], k: a[9], a: a[10], m: Math.hypot(a[1] - b[1], a[2] - b[2]) > .3 ? 1 : 0 }); } return out;
   }
   // 자동 조준: 사거리 안에서 가까운 적. 누르고 있는 방향의 적을 먼저 고른다. [각도, 거리, 적]
   aim(dir, S = 0) {
@@ -102,17 +104,28 @@ export class SlowLink {
   send(s) { if (!this.on) return; this.lastU = Math.max(this.lastU, this.t + this.wait()); this.up.push([this.lastU, s]); }
   pump(now) { this.t = now; while (this.up.length && this.up[0][0] <= now) this.server.receive(this.sid, this.up.shift()[1]); while (this.down.length && this.down[0][0] <= now) this.onmessage(this.down.shift()[1], now); }
 }
-// 시험용 동료: 사람과 똑같은 연결로 들어와 가까운 병사와 싸운다
+// 시험용 동료: 사람과 똑같은 연결로 들어와 싸우고, 문이 열리면 문 앞으로 간다
 export class Wanderer {
   constructor(c) { this.c = c; this.goal = null; this.rest = Math.random() * 40 | 0; this.stuck = 0; this.nerve = .75; }
   dir() { return this.input() & 31; }
+  // 막히면 잠깐 옆으로 돌아간다
+  go(dx, dy, m) { if (this.slide > 0) { this.slide--; return this.sd; } if (this.stuck > 7 && !m.act) { this.slide = 14; this.stuck = 0; this.sd = 1 + (Math.random() * 16 | 0); return this.sd; } return SIM.dirOf(dx, dy * 1.4); }
+  // 지금 피해야 하는 예고: [피할 방향, 맞기까지 남은 칸]
+  peril(m, foes, k) {
+    for (const e of foes) if (e.st === 2) {
+      const F = SIM.FOES[e.k], left = F.wind - (k - e.t); if (!e.k) { const z = { x: e.x + e.f * F.ox, y: e.y }; if (SIM.strikeHits(z, m) && left < 14) return [e, SIM.dirOf((m.x - z.x) * .4 || 1, m.y >= z.y ? 1 : -1), left]; continue; }
+      const dx = m.x - e.x, dy = m.y - e.y, c = Math.cos(e.a), s = Math.sin(e.a), u = dx * c + dy * s, v = -dx * s + dy * c; if (u < 0 || u > F.range || Math.abs(v) > 24 || k - e.t < F.lock + 5) continue; const q = v >= 0 ? 1 : -1; return [e, SIM.dirOf(-s * q, c * q), left + u / F.sp];
+    } return null;
+  }
   input() {
-    const c = this.c, m = c.me; if (!m || m.dead > 0) return 0; const K = SIM.KIT[c.cls], A = K.atk[0], foes = c.world.foes.filter(e => e.st !== 4 && e.st !== 5); if (this.lx === m.x && this.ly === m.y) this.stuck++; else this.stuck = 0; this.lx = m.x; this.ly = m.y;
-    for (const e of foes) if (e.st === 2) { const z = { x: e.x + e.f * SIM.FOE.ox, y: e.y }, left = SIM.FOE.wind - (c.world.k - e.t); if (SIM.strikeHits(z, m) && left < 14) { if (this.saw !== e.t) { this.saw = e.t; this.brave = Math.random() < this.nerve; } if (this.brave) return SIM.pack(SIM.dirOf((m.x - z.x) * .4 || 1, m.y >= z.y ? 1 : -1), 0, left < 7 && !m.cd, 0); } }
+    const c = this.c, m = c.me, S0 = c.world.stage; if (!m || m.dead > 0) return 0; const R0 = SIM.roomOf(m.x), K = SIM.KIT[c.cls], A = K.atk[0], foes = c.world.foes.filter(e => e.st !== 4 && e.st !== 5); if (this.lx === m.x && this.ly === m.y) this.stuck++; else this.stuck = 0; this.lx = m.x; this.ly = m.y;
+    const D = this.peril(m, foes, c.world.k); if (D) { const id = D[0].id + ':' + D[0].t; if (this.saw !== id) { this.saw = id; this.brave = Math.random() < this.nerve; } if (this.brave) return SIM.pack(D[1], 0, D[2] < 7 && !m.cd, 0); }
+    if (S0 && !S0.open) for (const s of R0.spikes) if (SIM.onSpike(s, m) && SIM.spikeAt(s[4], c.world.k)) return this.nerve > .5 ? this.go(m.x - R0.ox < s[0] ? -.3 : .3, m.y < s[1] - s[3] / 2 ? -1 : 1, m) : 0;
     let t = null, b = 1e9; for (const e of foes) { const d = Math.hypot(e.x - m.x, (e.y - m.y) * 1.4); if (d < b) { b = d; t = e; } }
-    if (!t) { if (this.rest-- > 0) { this.stuck = 0; return 0; } if (!this.goal) this.goal = [80 + Math.random() * (SIM.ROOM.w - 160), 30 + Math.random() * (SIM.ROOM.d - 60)]; const dx = this.goal[0] - m.x, dy = this.goal[1] - m.y; if (Math.hypot(dx, dy) < 8 || this.stuck > 6) { this.goal = null; this.stuck = 0; this.rest = Math.random() * 50 | 0; return 0; } return SIM.dirOf(dx, dy * 1.4); }
+    if (!t && S0 && S0.open === 1) { this.gx ??= Math.random() * 90 - 45; const dx = R0.gate + this.gx - m.x, dy = 60 - m.y; if (SIM.atGate(m) && Math.hypot(dx, dy) < 30) { this.stuck = 0; return 0; } return this.go(dx, dy, m); }
+    if (!t) { if (this.rest-- > 0) { this.stuck = 0; return 0; } if (!this.goal || SIM.where(this.goal[0]) !== R0.i) this.goal = [R0.ox + 80 + Math.random() * (R0.w - 160), 30 + Math.random() * (R0.d - 60)]; const dx = this.goal[0] - m.x, dy = this.goal[1] - m.y; if (Math.hypot(dx, dy) < 8 || this.stuck > 6) { this.goal = null; this.stuck = 0; this.rest = Math.random() * 50 | 0; return 0; } return SIM.dirOf(dx, dy * 1.4); }
     if (K.sk && !m.act && Math.random() < .08) { const near = foes.filter(e => Math.hypot(e.x - m.x, (e.y - m.y) * 1.4) < 130).length, ok = [0, b < 200, this.c.cls === 0 ? near > 0 : b < 300, this.c.cls === 0 ? near > 1 : b < 260, this.c.cls === 2 ? m.hp < K.hp * .7 || c.seenLow : b < 220, foes.length > 2 && b < 220, this.c.cls === 0 ? m.g >= SIM.RAGE : Math.random() < .1]; const S = [5, 1, 2, 3, 4, 6].filter(i => ok[i] && !m.cs[i - 1])[0]; if (S) { const [a, d] = c.aim(0, S); return SIM.pack(0, 0, 0, a, S, d); } }
-    const dx = t.x - m.x, dy = t.y - m.y, R = A.reach ? A.reach * .72 : A.range * .7; if (this.slide > 0) { this.slide--; return this.sd; } if (this.stuck > 7 && !m.act) { this.slide = 14; this.sd = 1 + (Math.random() * 16 | 0); return this.sd; }
-    if (A.reach ? Math.abs(dx) < R && Math.abs(dy) < A.dep * .7 : b < R) { this.stuck = 0; return SIM.pack(0, 1, 0, c.aim(0)[0]); } return SIM.dirOf(A.reach ? dx - Math.sign(dx) * R * .8 : dx, dy * 1.4);
+    const dx = t.x - m.x, dy = t.y - m.y, R = A.reach ? A.reach * .72 : A.range * .7; const see = A.reach || SIM.clear(m.x, m.y, t.x, t.y);
+    if (A.reach ? Math.abs(dx) < R && Math.abs(dy) < A.dep * .7 : b < R && see) { this.stuck = 0; return SIM.pack(0, 1, 0, c.aim(0)[0]); } return this.go(A.reach ? dx - Math.sign(dx) * R * .8 : dx, dy, m);
   }
 }

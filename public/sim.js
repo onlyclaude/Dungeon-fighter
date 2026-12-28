@@ -4,15 +4,33 @@ export const SIM = (() => {
   const Q = v => Math.round(v * 64) / 64;           // 양쪽 계산이 정확히 같도록 1/64 단위로 맞춘다
   const VX = 150, VY = 102;                         // 초당 이동 거리(가로, 세로)
   const DIR = [[0, 0]]; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; DIR.push([Q(Math.cos(a) * VX / RATE), Q(Math.sin(a) * VY / RATE)]); }
-  // 방: x는 가로, y는 뒷벽에서 앞쪽으로 떨어진 거리. 막힌 곳은 [종류, 가운데x, 앞끝y, 폭, 깊이]
-  const ROOM = {
-    w: 1360, d: 430, spawn: [[640, 300], [720, 300], [600, 340], [760, 340]],
-    solids: [['pillar', 340, 160, 58, 24], ['pillar', 1020, 160, 58, 24], ['pillar', 340, 345, 58, 24], ['pillar', 1020, 345, 58, 24], ['coffin', 165, 265, 112, 36], ['coffin', 1195, 265, 112, 36], ['brazier', 520, 100, 28, 12], ['brazier', 840, 100, 28, 12], ['rubble', 480, 405, 78, 20], ['rubble', 900, 268, 60, 18]],
-  };
-  const RX = 13, RY = 5, hitAt = (x, y) => ROOM.solids.some(([, cx, by, w, h]) => Math.abs(x - cx) < w / 2 + RX && y > by - h - RY && y < by + RY);
-  const clampX = x => Math.max(34, Math.min(ROOM.w - 34, x)), clampY = y => Math.max(16, Math.min(ROOM.d - 8, y));
+  /* 던전의 방 다섯. x는 가로, y는 뒷벽에서 앞쪽으로 떨어진 거리. 막힌 곳은 [종류, 가운데x, 앞끝y, 폭, 깊이]
+     다섯 방은 긴 자 위에 SPAN 간격으로 놓여 있다. 그래서 x만 보면 어느 방인지 안다. 아래 숫자는 방 안에서의 위치다
+     n 뒷벽을 나눈 칸 수, slot 문이 있는 칸, groups 적의 무리: [혼자일 때 [병사, 궁수, 사냥개], 네 명일 때] */
+  const SPAN = 2400, PAD = 400, COME = [[150, 86], [212, 86], [128, 132], [234, 132]];
+  const ROOMS = [
+    { name: '무너진 입구', w: 1360, n: 5, slot: 4, spawn: [[130, 250], [130, 320], [190, 225], [190, 345]], groups: [[[2, 0, 0], [4, 0, 0]], [[3, 0, 0], [6, 0, 0]]],
+      solids: [['pillar', 340, 160, 58, 24], ['pillar', 1020, 160, 58, 24], ['pillar', 340, 345, 58, 24], ['pillar', 1020, 345, 58, 24], ['coffin', 600, 180, 112, 36], ['coffin', 1210, 400, 112, 36], ['brazier', 500, 100, 28, 12], ['brazier', 860, 100, 28, 12], ['rubble', 480, 405, 78, 20], ['rubble', 900, 268, 60, 18], ['rubble', 90, 130, 78, 20], ['rubble', 210, 100, 60, 18]] },
+    { name: '궁수의 회랑', w: 1600, n: 6, slot: 5, spawn: COME, groups: [[[1, 1, 0], [3, 2, 0]], [[1, 2, 0], [3, 4, 0]]],
+      solids: [['pillar', 370, 175, 58, 24], ['pillar', 370, 350, 58, 24], ['pillar', 600, 260, 58, 24], ['pillar', 830, 160, 58, 24], ['pillar', 830, 350, 58, 24], ['pillar', 1060, 250, 58, 24], ['pillar', 1290, 175, 58, 24], ['pillar', 1290, 350, 58, 24], ['rubble', 700, 410, 78, 20], ['rubble', 1180, 100, 60, 18]] },
+    { name: '사냥개 우리', w: 1360, n: 5, slot: 4, spawn: COME, groups: [[[0, 0, 2], [0, 0, 5]], [[1, 0, 3], [2, 0, 6]]],
+      solids: [['cage', 460, 120, 100, 44], ['cage', 850, 120, 100, 44], ['cage', 330, 410, 100, 44], ['cage', 1010, 410, 100, 44], ['brazier', 655, 90, 28, 12], ['rubble', 1240, 330, 60, 18]] },
+    { name: '가시 제단', w: 1360, n: 5, slot: 4, spawn: COME, groups: [[[2, 1, 1], [3, 2, 2]], [[1, 1, 2], [3, 3, 3]]],
+      solids: [['altar', 680, 235, 150, 46], ['pillar', 380, 150, 58, 24], ['pillar', 980, 150, 58, 24], ['pillar', 380, 365, 58, 24], ['pillar', 980, 365, 58, 24], ['brazier', 550, 245, 28, 12], ['brazier', 810, 245, 28, 12]],
+      spikes: [[540, 345, 200, 70, 0], [820, 345, 200, 70, 75], [540, 125, 200, 70, 75], [820, 125, 200, 70, 0]] },
+    { name: '봉인된 문 앞', w: 1360, n: 5, slot: 2, spawn: COME, groups: [[[2, 1, 0], [4, 2, 2]], [[1, 2, 1], [4, 3, 3]], [[2, 1, 2], [5, 2, 3]]],
+      solids: [['pillar', 330, 180, 58, 24], ['pillar', 1030, 180, 58, 24], ['pillar', 330, 360, 58, 24], ['pillar', 1030, 360, 58, 24], ['brazier', 520, 95, 28, 12], ['brazier', 840, 95, 28, 12], ['coffin', 1220, 260, 112, 36]] },
+  ];
+  ROOMS.forEach((r, i) => { r.i = i; r.d = 430; r.ox = i * SPAN; r.gate = r.ox + Math.round(54 + (r.slot + .5) * (r.w - 108) / r.n); r.spikes ||= []; });
+  const ROOM = ROOMS[0], where = x => Math.max(0, Math.min(ROOMS.length - 1, Math.floor((x + PAD) / SPAN))), roomOf = x => ROOMS[where(x)];
+  const RX = 13, RY = 5, hitAt = (x, y) => { const r = roomOf(x), u = x - r.ox; return r.solids.some(([, cx, by, w, h]) => Math.abs(u - cx) < w / 2 + RX && y > by - h - RY && y < by + RY); };
+  const clampX = (x, r = roomOf(x)) => Math.max(r.ox + 34, Math.min(r.ox + r.w - 34, x)), clampY = y => Math.max(16, Math.min(ROOM.d - 8, y));
+  // 문 앞 자리
+  const atGate = p => { const r = roomOf(p.x); return Math.abs(p.x - r.gate) < 92 && p.y < 104; };
+  // 가시 함정: 0 쉼, 1 곧 솟음(1초 예고), 2 솟음. 칸 번호만으로 정해지므로 따로 보내지 않아도 모두 같은 때를 본다
+  const spikeAt = (ph, k) => { const c = ((Math.floor(k) + ph) % 150 + 150) % 150; return c < 84 ? 0 : c < 114 ? 1 : c < 132 ? 2 : 0; }, onSpike = (s, p) => { const u = p.x - roomOf(p.x).ox; return Math.abs(u - s[0]) < s[2] / 2 + 4 && p.y > s[1] - s[3] - 2 && p.y < s[1] + 3; };
   // 한 칸 이동. 가로와 세로를 따로 확인해서 벽에 비스듬히 부딪히면 미끄러진다
-  function shift(p, vx, vy) { const x = Q(clampX(p.x + vx)), y = Q(clampY(p.y + vy)); if (!hitAt(x, p.y)) p.x = x; if (!hitAt(p.x, y)) p.y = y; }
+  function shift(p, vx, vy) { const x = Q(clampX(p.x + vx, roomOf(p.x))), y = Q(clampY(p.y + vy)); if (!hitAt(x, p.y)) p.x = x; if (!hitAt(p.x, y)) p.y = y; }
   function move(p, dir, k = 1) { const v = DIR[dir] || DIR[0]; if (!v[0] && !v[1]) return false; shift(p, v[0] * k, v[1] * k); if (k === 1 && Math.abs(v[0]) > .5) p.f = v[0] > 0 ? 1 : -1; return true; }
 
   /* ---------- 싸움 ---------- 시간은 모두 칸(1/30초) 단위다
@@ -57,18 +75,25 @@ export const SIM = (() => {
   const busy = p => p.act || p.cd > 0 || p.ct > 0 || p.fury > 0 || p.load > 0 || p.cs.some(v => v > 0);
   // 스킬을 쓰는 동안 맞지 않는 때: 궁극기 전체, 뛰어오른 동안
   const airy = (p, c) => { const A = p.act === 3 && KIT[c].sk?.[p.sk]; return !!A && (A.firm === 1 || !!A.leap && p.at >= A.leap[0] && p.at <= A.leap[1] + 2); };
-  const spotOf = p => { const a = aimOf(p.aim), d = p.dst * 20; return [clampX(p.x + Math.cos(a) * d), clampY(p.y + Math.sin(a) * d)]; };
+  const spotOf = p => { const a = aimOf(p.aim), d = p.dst * 20; return [clampX(p.x + Math.cos(a) * d, roomOf(p.x)), clampY(p.y + Math.sin(a) * d)]; };
   // 번개가 옮겨 붙는 차례
   const chain = (x, y, foes, n, first = 340, hop = 180) => { const out = []; for (let i = 0; i < n; i++) { let b = null, bd = i ? hop : first; for (const e of foes) { if (out.includes(e)) continue; const d = Math.hypot(e.x - x, (e.y - y) * 1.4); if (d < bd) { bd = d; b = e; } } if (!b) break; out.push(b); x = b.x; y = b.y; } return out; };
   // 곧게 뻗는 공격: 선에 닿는 적을 가까운 순서로
   const inLine = (p, len, wide, foes) => { const a = aimOf(p.aim), c = Math.cos(a), s = Math.sin(a); return foes.map(e => { const x = e.x - p.x, y = e.y - p.y; return [x * c + y * s, Math.abs(-x * s + y * c), e]; }).filter(q => q[0] > -10 && q[0] < len && q[1] < wide).sort((q, w) => q[0] - w[0]).map(q => q[2]); };
   // 적에게 닿는지: 몸 크기는 가로 16, 앞뒤 12
   const slashHits = (p, A, e) => { const d = (e.x - p.x) * p.f, w = p.fury > 0 ? 1.3 : 1; return d > -20 && d < A.reach * w + 12 && Math.abs(e.y - p.y) < A.dep * w + 8; }, shotHits = (s, e, r = 0) => Math.abs(e.x - s.x) < 18 + r && Math.abs(e.y - s.y) < 14 + r * .7;
-  const wallAt = (x, y) => x < 8 || x > ROOM.w - 8 || y < 0 || y > ROOM.d + 6 || ROOM.solids.some(([k, cx, by, w, h]) => k === 'pillar' && Math.abs(x - cx) < w / 2 - 6 && y > by - h && y < by);
+  const wallAt = (x, y) => { const r = roomOf(x), u = x - r.ox; return u < 8 || u > r.w - 8 || y < 0 || y > r.d + 6 || r.solids.some(([k, cx, by, w, h]) => (k === 'pillar' || k === 'altar') && Math.abs(u - cx) < w / 2 - 6 && y > by - h && y < by); };
   const newShot = (p, A) => { const a = aimOf(p.aim); return { x: p.x + Math.cos(a) * 26, y: p.y + Math.sin(a) * 8, vx: Math.cos(a) * A.sp, vy: Math.sin(a) * A.sp, left: A.range, A }; };
-  // 갑옷 병사: 예고 0.8초, 빈틈 0.9초, 맞는 자리는 앞쪽 타원
   const FOE = { hp: 150, dmg: 18, wind: 24, rest: 27, speed: 80 / RATE, stroll: 30 / RATE, ox: 46, rx: 58, ry: 25 };
+  /* 몬스터 셋. wind 예고, rest 빈틈(칸). 0 갑옷 병사: 앞쪽 타원을 벤다. 1 해골 궁수: lock부터 조준이 고정되고 화살이 날아간다. 2 무덤 사냥개: 웅크렸다가 곧게 덮친다
+     날아가는 것(화살, 덮치기)은 sp 한 칸에 가는 거리, range 최대 거리, rx와 ry 맞는 크기 */
+  const FOES = [FOE, { hp: 85, dmg: 16, wind: 30, lock: 14, rest: 22, speed: 72 / RATE, stroll: 26 / RATE, sp: 15, range: 560, rx: 12, ry: 9, from: 24 }, { hp: 80, dmg: 14, wind: 20, lock: 0, rest: 40, speed: 165 / RATE, stroll: 40 / RATE, sp: 19, range: 171, rx: 21, ry: 14, from: 0 }];
+  // 막힐 때까지 갈 수 있는 거리
+  const reach = (k, x, y, a) => { const F = FOES[k], c = Math.cos(a), s = Math.sin(a), stop = k === 1 ? wallAt : hitAt, r = roomOf(x); let d = F.from; while (d < F.range) { const X = x + c * (d + 6), Y = y + s * (d + 6); if (stop(X, Y) || k === 2 && (X < r.ox + 36 || X > r.ox + r.w - 36 || Y < 18 || Y > r.d - 10)) break; d += 6; } return d; };
+  // 날아가는 것이 a칸에서 b칸 사이에 p에 닿으면 그때의 거리, 아니면 -1
+  const laneHits = (l, a, b, p) => { const F = FOES[l.k]; for (let d = Math.min(l.len, a * F.sp), e = Math.min(l.len, b * F.sp); ; d = Math.min(e, d + 7)) { if (d >= F.from && Math.abs(l.x + Math.cos(l.a) * d - p.x) < F.rx && Math.abs(l.y + Math.sin(l.a) * d - p.y) < F.ry) return d; if (d >= e) return -1; } };
+  const clear = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 10) || 1; for (let i = 1; i < n; i++) if (wallAt(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false; return true; };
   const strikeHits = (z, p) => ((p.x - z.x) / FOE.rx) ** 2 + ((p.y - z.y) / FOE.ry) ** 2 < 1;
   const dirOf = (dx, dy) => !dx && !dy ? 0 : (Math.round(Math.atan2(dy, dx) / (Math.PI / 8)) + 16) % 16 + 1;
-  return { VER: 6, RATE, STEP, ROOM, KIT, FOE, SAFE, ATK, DODGE, TOP, RAGE, FURY, atks, airy, spotOf, chain, inLine, DIR, move, shift, act, busy, pack, aimOf, newBody, newShot, slashHits, shotHits, strikeHits, wallAt, dirOf, hitAt, Q };
+  return { VER: 7, RATE, STEP, ROOM, ROOMS, SPAN, where, roomOf, atGate, spikeAt, onSpike, FOES, reach, laneHits, clear, KIT, FOE, SAFE, ATK, DODGE, TOP, RAGE, FURY, atks, airy, spotOf, chain, inLine, DIR, move, shift, act, busy, pack, aimOf, newBody, newShot, slashHits, shotHits, strikeHits, wallAt, dirOf, hitAt, Q };
 })();

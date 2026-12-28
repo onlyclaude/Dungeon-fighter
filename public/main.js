@@ -28,8 +28,8 @@ for (const p of ['jobs', 'pick']) $(p).onclick = e => { const b = e.target.close
 /* ---------- 들어가고 나가기 ---------- */
 const WHY = { none: '그 번호의 방이 없습니다. 코드를 다시 확인해 주세요.', full: '방이 꽉 찼습니다. 한 방에는 4명까지 들어갑니다.', fail: '서버에 연결하지 못했습니다. 와이파이가 막는 것일 수 있으니 다른 연결로 해 보세요.', slow: '서버가 대답하지 않습니다. 잠시 뒤 다시 해 주세요.', lost: '연결이 끊겼습니다.', busy: '방을 만들지 못했습니다. 잠시 뒤 다시 해 주세요.', moved: '다른 창에서 이어서 하고 있습니다.', greet: '서버가 대답하지 않습니다. 새로고침해 주세요.' };
 const say = t => $('say').textContent = t, busy = v => { for (const b of ['make', 'join', 'solo']) $(b).disabled = v; }, nick = () => { const n = $('nick').value.trim().slice(0, 10) || '모험가'; save({ n: $('nick').value.trim() }); return n; };
-const start = () => { $('home').hidden = $('msg').hidden = true; $('top').hidden = $('hud').hidden = $('pads').hidden = $('wave').hidden = false; document.querySelectorAll('.solo').forEach(e => e.hidden = !G.srv); document.querySelectorAll('.net').forEach(e => e.hidden = !G.code); $('copy').hidden = !G.code; $('tip').style.opacity = 1; $('tip').off = 0; V.reset(); choose(job); $('g').focus(); };
-const home = t => { leave(); band(''); $('home').hidden = false; $('top').hidden = $('msg').hidden = $('hud').hidden = $('pads').hidden = $('wave').hidden = true; $('tip').style.opacity = 0; busy(false); say(t || ''); };
+const start = () => { for (const k in show) delete show[k]; $('win').hidden = true; $('home').hidden = $('msg').hidden = true; $('top').hidden = $('hud').hidden = $('pads').hidden = $('wave').hidden = false; document.querySelectorAll('.solo').forEach(e => e.hidden = !G.srv); document.querySelectorAll('.net').forEach(e => e.hidden = !G.code); $('copy').hidden = !G.code; $('tip').style.opacity = 1; $('tip').off = 0; V.reset(); choose(job); $('g').focus(); };
+const home = t => { leave(); band(''); $('home').hidden = false; $('top').hidden = $('msg').hidden = $('hud').hidden = $('pads').hidden = $('wave').hidden = $('win').hidden = true; $('title').classList.remove('go'); $('tip').style.opacity = 0; busy(false); say(t || ''); };
 const leave = () => { if (!G) return; const g = G; G = null; for (const o of [g.link, ...(g.bots || []).map(b => b.l)]) o.close(); };
 // 이 창에서 하던 판을 적어 둔다. 새로고침해도 1분 안이면 같은 캐릭터로 이어진다
 const SEAT = 'dot-dungeon-seat', seatOf = () => { try { const s = JSON.parse(sessionStorage.getItem(SEAT)); return s && Date.now() - s.t < 60000 ? s : null; } catch { return null; } }, keepSeat = s => { try { s ? sessionStorage.setItem(SEAT, JSON.stringify(s)) : sessionStorage.removeItem(SEAT); } catch { } };
@@ -72,7 +72,7 @@ for (const t of ['pointerup', 'pointercancel']) $('g').addEventListener(t, e => 
 // 폰 버튼: 공격은 누르고 있는 동안, 회피는 누를 때마다
 $('ba').onpointerdown = e => { e.preventDefault(); hitKey = true; $('ba').classList.add('on'); try { $('ba').setPointerCapture(e.pointerId); } catch { } }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) $('ba').addEventListener(t, () => { hitKey = false; $('ba').classList.remove('on'); }); $('bd').onpointerdown = e => { e.preventDefault(); pressRoll(); }; $('ps').onpointerdown = e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); pressSkill(+b.dataset.s); } }; for (const b of ['ba', 'bd', 'ps']) $(b).oncontextmenu = e => e.preventDefault();
 const dir = () => { if (joy) return SIM.dirOf(joy.dx, joy.dy); let x = 0, y = 0; for (const k in held) { x += K[k][0]; y += K[k][1]; } return SIM.dirOf(x, y); };
-$('tip').textContent = touch ? '화면을 누른 채 끌면 움직입니다. 바닥이 붉어지면 피하세요' : 'W A S D 이동, J 공격, K L U I O Q 스킬, 스페이스 회피';
+$('tip').textContent = touch ? '화면을 누른 채 끌면 움직입니다. 붉은 줄과 바닥은 피하세요' : 'W A S D 이동, J 공격, K L U I O Q 스킬, 스페이스 회피';
 // 이번 칸의 입력: 방향, 공격, 회피, 자동 조준
 const input = () => { const g = G.g, d = dir(), a = hitKey, r = roll > 0; if (g.me?.act === 2) roll = 0; else if (roll > 0) roll--; 
   // 스킬은 0.3초 동안 기억했다가 쓸 수 있게 되는 순간 나간다
@@ -84,9 +84,19 @@ function hud(L) {
   cool('cd', '#keys [data-s=d], #bd', p.cd, K.cd * SIM.RATE); if (K.sk) { for (let i = 1; i < 6; i++) cool('s' + i, `#hud [data-s="${i}"], #ps [data-s="${i}"]`, p.cs[i - 1], K.sk[i].cd * SIM.RATE); cool('s6', '#hud [data-s="6"], #ps [data-s="6"]', 0, 1, job === 0 && p.g < SIM.RAGE);
     const G1 = $('gauge'), txt = G1.firstElementChild, bar = G1.lastElementChild; if (job === 0) { set('g', p.fury > 0 ? 'f' + Math.ceil(p.fury / 6) : p.g, () => { bar.firstElementChild.style.width = (p.fury > 0 ? p.fury / SIM.FURY * 100 : p.g) + '%'; bar.style.setProperty('--g', p.fury > 0 ? '#ff3a1c' : p.g >= SIM.RAGE ? '#ff9a3c' : '#a8583a'); txt.textContent = p.fury > 0 ? '격노 중' : p.g >= SIM.RAGE ? '분노 (Q로 격노)' : '분노'; }); }
     if (job === 1) set('g', [p.mode, p.am, Math.ceil(p.load / 10), p.crit].join(), () => { const n = K.mag[p.mode]; txt.textContent = (p.mode ? '라이플' : '쌍권총') + (p.load > 0 ? ' 장전 중' : p.crit ? ' · 다음 발 치명타' : ''); bar.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < p.am[p.mode] ? 'f' : ''}"></i>`).join(''); bar.style.setProperty('--g', p.crit ? '#ff9a3c' : '#7ff0e0'); });
-    if (job === 2) set('g', p.mode, v => { txt.textContent = '원소: ' + ['불', '얼음', '번개'][v] + ' (Q로 바꾸기)'; bar.innerHTML = '<i style="width:100%"></i>'; bar.style.setProperty('--g', ['#ff7a2c', '#7fd0ff', '#ffe14d'][v]); }); } const W = G.g.world, n = W.foes.filter(e => e.st !== 4).length; set('w', W.wave ? n ? `무리 ${W.wave} · 남은 병사 ${n}` : `무리 ${W.wave} 처치. 체력이 조금 회복됩니다` : '곧 병사가 나타납니다', v => $('wave').textContent = v);
-  set('dead', p.dead > 0 ? Math.ceil(p.dead / SIM.RATE) : 0, v => { if (v) band(`쓰러졌습니다. ${v}초 뒤 일어납니다`); else if ($('band').textContent.startsWith('쓰러')) band(''); });
+    if (job === 2) set('g', p.mode, v => { txt.textContent = '원소: ' + ['불', '얼음', '번개'][v] + ' (Q로 바꾸기)'; bar.innerHTML = '<i style="width:100%"></i>'; bar.style.setProperty('--g', ['#ff7a2c', '#7fd0ff', '#ffe14d'][v]); }); } quest(set, p, L.length);
+const S = G.g.world.stage; set('dead', S?.wipe ? '모두 쓰러졌습니다. 이 방을 처음부터 다시 합니다' : p.dead > 0 ? `쓰러졌습니다. ${Math.ceil(p.dead / SIM.RATE)}초 뒤 일어납니다` : '', v => { if (v) band(v); else if (/쓰러/.test($('band').textContent)) band(''); });
 }
+
+// 던전 진행: 몇 번째 방인지, 남은 적, 문 앞에 모인 사람, 던전 클리어
+const FOE = ['병사', '궁수', '사냥개'];
+function quest(set, p, n) {
+  const W = G.g.world, S = W.stage; if (!S) return; const R = SIM.ROOMS[S.at], left = [0, 0, 0]; for (const e of W.foes) if (e.st !== 4) left[e.k]++; const some = left.map((v, i) => v ? `${FOE[i]} ${v}` : '').filter(Boolean).join(', ');
+  set('room', S.at, v => { $('dots').innerHTML = SIM.ROOMS.map((_, i) => `<i class="${i < v ? 'done' : i === v ? 'now' : ''}"></i>`).join(''); $('dots').setAttribute('aria-label', `방 ${v + 1} / 5`); const t = $('title'); t.innerHTML = `<small>${v + 1}번째 방</small>${R.name}`; t.classList.remove('go'); void t.offsetWidth; t.classList.add('go'); });
+  set('w', S.open === 2 ? '던전 클리어' : S.open ? S.go ? `문 앞에 ${S.near}명 · ${Math.ceil(S.go / SIM.RATE)}초 뒤 함께 이동` : '문이 열렸습니다. 문 앞으로 모이세요' : some ? `남은 적: ${some}` : S.part ? '다음 무리가 옵니다' : '곧 적이 나타납니다', v => $('goal').textContent = v);
+  set('win', S.open === 2, v => { $('win').hidden = !v; if (v) $('wt').textContent = `${S.took > 59 ? (S.took / 60 | 0) + '분 ' : ''}${S.took % 60}초 만에 적 ${S.kills}마리를 물리쳤습니다. 봉인된 문 너머는 아직 열리지 않습니다.`; });
+}
+$('redo').onclick = e => { G?.g.again(); e.target.blur(); };
 
 // 화면이 느리면(1초에 42번 미만이 4초 계속) 스스로 가벼운 화면으로 바꾼다. 직접 고르면 그대로 둔다
 let lag = 0; const lite = v => { V.lite = v; $('lite').checked = v; }; lite(!!mem.lite); $('lite').onchange = e => { lite(e.target.checked); save({ lite: e.target.checked, chose: 1 }); e.target.blur(); };
@@ -104,9 +114,9 @@ function loop(t) {
   for (const [i, s] of tags) if (!seen.has(i)) { s.remove(); tags.delete(i); }
 }
 // 그림을 미리 만들어 두어 처음 움직일 때 멈칫하지 않게 한다
-const jobs = [...[0, 1, 2, 3].map(i => ['husk', 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => ['husk', 'walk', i]), ...[0, 1, 2].map(i => ['husk', 'atk', i])].concat(CLASSES.flatMap(c => [...(c.id === 'gunslinger' ? [['idle', 4], ['walk', 6], ['atk', 3]].flatMap(([s, n]) => Array.from({ length: n }, (_, i) => [c.id, s, i, 'rifle'])) : []), ...[0, 1, 2].map(i => [c.id, 'atk', i]), ...[0, 1, 2, 3].map(i => [c.id, 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => [c.id, 'walk', i])])), total = jobs.length;
+const jobs = [...[0, 1, 2, 3].map(i => ['husk', 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => ['husk', 'walk', i]), ...[0, 1, 2].map(i => ['husk', 'atk', i])].concat(['archer', 'hound'].flatMap(k => [...[0, 1, 2, 3].map(i => [k, 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => [k, 'walk', i]), ...[0, 1, 2].map(i => [k, 'atk', i])]), SIM.ROOMS.map((_, i) => [i]),CLASSES.flatMap(c => [...(c.id === 'gunslinger' ? [['idle', 4], ['walk', 6], ['atk', 3]].flatMap(([s, n]) => Array.from({ length: n }, (_, i) => [c.id, s, i, 'rifle'])) : []), ...[0, 1, 2].map(i => [c.id, 'atk', i]), ...[0, 1, 2, 3].map(i => [c.id, 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => [c.id, 'walk', i])])), total = jobs.length;
 function prep() {
-  const e = performance.now() + 24; while (jobs.length && performance.now() < e) { const [a, b, i, w] = jobs.shift(); SPR.frame(a, b, i, w || ''); } $('bar').style.width = (1 - jobs.length / total) * 100 + '%'; if (jobs.length) return requestAnimationFrame(prep);
+  const e = performance.now() + 24; while (jobs.length && performance.now() < e) { const [a, b, i, w] = jobs.shift(); b ? SPR.frame(a, b, i, w || '') : V.build(a); } $('bar').style.width = (1 - jobs.length / total) * 100 + '%'; if (jobs.length) return requestAnimationFrame(prep);
   document.querySelectorAll('.job').forEach(b => b.firstChild.getContext('2d').drawImage(SPR.frame(CLASSES[b.dataset.c].id, 'idle', 0, ''), 34, 28, 110, 100, 0, 0, 110, 100));
   $('load').remove(); $('nick').value = mem.n || ''; const h = location.hash.slice(1); home(/^\d{4}$/.test(h) ? '초대받은 방입니다. 직업과 이름을 정하고 들어가기를 누르세요.' : ''); if (/^\d{4}$/.test(h)) { $('code').value = h; $('join').className = 'main'; $('make').className = ''; } choose(job); requestAnimationFrame(loop); const s = seatOf(); if (s && (!h || h === s.code)) enter(s.code, false, s.key);
 }

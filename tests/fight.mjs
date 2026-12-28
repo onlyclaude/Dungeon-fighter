@@ -4,6 +4,7 @@ import { SIM } from '../public/sim.js';
 import { RoomServer } from '../public/server.js';
 import { GameClient, SlowLink, Wanderer } from '../public/client.js';
 const dt = 1000 / 60;
+SIM.ROOM.spawn = [[640, 300], [720, 300], [600, 340], [760, 340]];   // 시험은 방 가운데에서 한다
 function world(cls, rtt, jitter = 15, stall = 0) {
   const w = { now: 0, s: 0, k: 0 }; w.srv = new RoomServer(() => w.now); w.P = cls.map((c, i) => { const l = new SlowLink(w.srv, { rtt, jitter, stall }), g = new GameClient(l, 'p' + i, c); l.open(g.hello()); return { l, c: g, w: new Wanderer(g), ev: [] }; });
   w.run = (sec, input) => { for (let f = 0; f < sec * 60; f++) { w.now += dt; w.s += dt; w.k += dt; while (w.s >= SIM.STEP) { w.s -= SIM.STEP; w.srv.step(); w.each?.(); } for (const o of w.P) if (o.l.on) o.l.pump(w.now); while (w.k >= SIM.STEP) { w.k -= SIM.STEP; for (const o of w.P) o.c.step(input(o), w.now); } for (const o of w.P) { if (f % 60 === 0 && o.c.me) o.c.ping(w.now); o.seen = o.c.view(w.now, w.k / SIM.STEP, dt / 1000); for (const v of o.c.world.ev) o.ev.push(v); w.frame?.(o); } } }; return w;
