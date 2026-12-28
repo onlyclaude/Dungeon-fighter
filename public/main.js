@@ -19,7 +19,7 @@ const choose = c => { job = c; save({ c }); G?.g.setClass(c); $('cn').textConten
 const SK = 'KLUIOQ', has = c => !!SIM.KIT[c].sk;
 function kit(c) {
   const C = CLASSES[c], S = k => C.skills.find(s => s[0] === k), row = (k, s) => `<li><b>${k}</b><span>${s[1]}. ${s[3]}</span></li>`; for (const k in show) delete show[k];
-  $('about').innerHTML = `<p><b>${C.kind}</b> · ${C.weapon} · ${C.role}</p>` + (has(c) ? `<p>${C.gauge[0]}: ${C.gauge[1]}</p><ul>${row('J', S('J'))}${[...SK].map(k => row(k, S(k))).join('')}${row('스페이스', S('Space'))}</ul>` : '<p>지금은 기본 공격과 회피만 됩니다. 스킬은 뒤 단계에서 나옵니다.</p>');
+  const art = SPR.big(C.id); $('about').className = art ? 'art' : ''; $('about').innerHTML = (art ? `<img src="${art}" alt="${C.name}">` : '') + `<div><p><b>${C.kind}</b> · ${C.weapon} · ${C.role}</p>` + (has(c) ? `<p>${C.gauge[0]}: ${C.gauge[1]}</p><ul>${row('J', S('J'))}${[...SK].map(k => row(k, S(k))).join('')}${row('스페이스', S('Space'))}</ul>` : `<p>${C.look}</p><p>지금은 기본 공격과 회피만 됩니다. 스킬은 뒤 단계에서 나옵니다.</p>`) + '</div>';
   const cell = (k, n, s) => `<span data-s="${s}"><b>${k}</b>${n}<i class="cool"></i><em class="left"></em></span>`; $('keys').innerHTML = cell('J', '공격', 'a') + (has(c) ? [...SK].map((k, i) => cell(k, S(k)[1], i + 1)).join('') : '') + cell('스페이스', '회피', 'd');
   $('ps').innerHTML = has(c) ? [...SK].map((k, i) => `<button data-s="${i + 1}">${S(k)[1]}<i class="cool"></i><em class="left"></em></button>`).join('') : ''; $('gauge').hidden = !has(c); $('gauge').className = c === 1 ? 'pips' : ''; $('gauge').lastElementChild.innerHTML = c === 0 ? '<i></i><u></u>' : '';
 }
@@ -125,7 +125,7 @@ function loop(t) {
 const jobs = [...[0, 1, 2, 3].map(i => ['husk', 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => ['husk', 'walk', i]), ...[0, 1, 2].map(i => ['husk', 'atk', i])].concat(['archer', 'hound'].flatMap(k => [...[0, 1, 2, 3].map(i => [k, 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => [k, 'walk', i]), ...[0, 1, 2].map(i => [k, 'atk', i])]), SIM.ROOMS.map((_, i) => [i]), SPR.KING.map(q => ['king', ...q]),CLASSES.flatMap(c => [...(c.id === 'gunslinger' ? [['idle', 4], ['walk', 6], ['atk', 3]].flatMap(([s, n]) => Array.from({ length: n }, (_, i) => [c.id, s, i, 'rifle'])) : []), ...[0, 1, 2].map(i => [c.id, 'atk', i]), ...[0, 1, 2, 3].map(i => [c.id, 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => [c.id, 'walk', i])])), total = jobs.length;
 function prep() {
   const e = performance.now() + 24; while (jobs.length && performance.now() < e) { const [a, b, i, w] = jobs.shift(); a === 'king' ? SPR.king(b, i) : b ? SPR.frame(a, b, i, w || '') : V.build(a); } $('bar').style.width = (1 - jobs.length / total) * 100 + '%'; if (jobs.length) return requestAnimationFrame(prep);
-  document.querySelectorAll('.job').forEach(b => b.firstChild.getContext('2d').drawImage(SPR.frame(CLASSES[b.dataset.c].id, 'idle', 0, ''), ...(CLASSES[b.dataset.c].id === 'souleater' ? [23, 25] : [34, 28]), 110, 100, 0, 0, 110, 100));
+  document.querySelectorAll('.job').forEach(b => b.firstChild.getContext('2d').drawImage(SPR.frame(CLASSES[b.dataset.c].id, 'idle', 0, ''), ...(CLASSES[b.dataset.c].id === 'souleater' ? [27, 24] : [34, 28]), 110, 100, 0, 0, 110, 100));
   $('load').remove(); $('nick').value = mem.n || ''; const h = location.hash.slice(1); home(/^\d{4}$/.test(h) ? '초대받은 방입니다. 직업과 이름을 정하고 들어가기를 누르세요.' : ''); if (/^\d{4}$/.test(h)) { $('code').value = h; $('join').className = 'main'; $('make').className = ''; } choose(job); requestAnimationFrame(loop); const s = seatOf(); if (s && (!h || h === s.code)) enter(s.code, false, s.key);
 }
-requestAnimationFrame(prep); globalThis.GAME = { get now() { return G; } };
+SPR.ready.then(() => requestAnimationFrame(prep)); globalThis.GAME = { get now() { return G; } };

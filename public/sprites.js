@@ -395,12 +395,19 @@ function kingArt(g, q) {
 }
 const kc = {}; function king(s, i) { const k = s + i; if (kc[k]) return kc[k]; const g = new Grid(KW, KH); kingArt(g, POSE[s](i)); g.finish('#ff6a3c', .5); const c = toCanvas(g); c.ax = KX; c.ay = KG; return kc[k] = c; }
 const cache = {};
+/* ---------- 그림 파일로 만든 직업 ---------- 받은 그림을 오려 한 장에 모아 두었다. f: [x, y, 폭, 높이, 놓을 x, 놓을 y, 칸의 폭] */
+const SHEETS = { souleater: { src: 'soul.png', big: 'soul-big.png', f: {"power":[0,0,150,122,8,10,176],"spin":[151,0,170,119,0,11,176],"slam":[322,0,127,115,2,15,176],"idle0":[0,123,106,110,14,14,176],"idle1":[107,123,107,109,13,15,176],"idle2":[215,123,107,109,13,15,176],"idle3":[323,123,106,109,14,15,176],"a0":[0,234,114,108,17,16,176],"a1":[115,234,106,101,19,22,176],"b1":[222,234,124,100,27,26,176],"a3":[347,234,165,95,19,29,196],"run0":[0,343,122,91,13,31,176],"run1":[123,343,121,91,10,33,176],"run2":[245,343,121,91,10,32,176],"run3":[367,343,122,90,12,37,176],"dash":[0,435,109,89,31,32,176],"a2":[110,435,171,88,23,36,200],"b0":[282,435,124,86,32,37,176],"mist":[407,435,69,72,44,48,176]},
+  pose: (s, i, alt) => s === 'idle' ? 'idle' + i : s === 'walk' ? 'run' + [0, 1, 2, 3, 2, 1][i] : s === 'atk' ? (alt === 'b' ? ['b0', 'b1', 'idle0'] : ['a0', 'a2', 'a3'])[i] : s } };
+const ready = typeof Image === 'undefined' ? Promise.resolve() : Promise.all(Object.values(SHEETS).map(S => new Promise(ok => { const im = new Image(); im.onload = () => { S.im = im; ok(); }; im.onerror = ok; im.src = S.src; })));   // 못 받으면 전에 코드로 그린 모습을 쓴다
+const big = id => SHEETS[id]?.im ? SHEETS[id].big : '';
+function cel(id, s, i, alt) { const S = SHEETS[id], n = S.pose(s, i, alt), k = id + '/' + n; if (cache[k]) return cache[k]; const [x, y, w, h, a, b, W1] = S.f[n], c = document.createElement('canvas'); c.width = W1; c.height = H; c.getContext('2d').drawImage(S.im, x, y, w, h, a, b, w, h); c.glow = []; return cache[k] = c; }
 function frame(id, s, i, alt) {
+  if (SHEETS[id]?.im) return cel(id, s, i, alt);
   const key = [id, s, i, alt].join(); if (cache[key]) return cache[key]; const g = new Grid(); C[id](g, { t: s === 'idle' ? i : i % 4, w: s === 'walk' ? i : -1, k: s === 'atk' ? i : -1, alt }); g.finish(RIM[id], id === 'souleater' ? .3 : id === 'husk' || id === 'archer' || id === 'hound' ? .4 : .72); return cache[key] = toCanvas(g);
 }
 function toCanvas(g) { const c = document.createElement('canvas'); c.width = g.w; c.height = g.h; const x = c.getContext('2d'), m = x.createImageData(g.w, g.h); for (let i = 0; i < g.d.length; i++) { const v = g.d[i]; if (v < 0) continue; m.data[i * 4] = v >> 16; m.data[i * 4 + 1] = v >> 8 & 255; m.data[i * 4 + 2] = v & 255; m.data[i * 4 + 3] = 255; } x.putImageData(m, 0, 0); c.glow = g.glow; return c; }
 // 단계가 보이는 빛 번짐(도트 느낌 유지)
 const gc = {};
 function glow(c, r) { r = Math.max(2, Math.round(r)); const k = c + r; if (gc[k]) return gc[k]; const q = document.createElement('canvas'); q.width = q.height = r * 2 + 1; const x = q.getContext('2d'), m = x.createImageData(r * 2 + 1, r * 2 + 1), n = hx(c); for (let j = 0; j <= r * 2; j++) for (let i = 0; i <= r * 2; i++) { const d = 1 - Math.hypot(i - r, j - r) / r; if (d <= 0) continue; const v = Math.floor(d * d * 9 + ((i + j) % 2) * .5) / 9, o = (j * (r * 2 + 1) + i) * 4; m.data[o] = n >> 16; m.data[o + 1] = n >> 8 & 255; m.data[o + 2] = n & 255; m.data[o + 3] = v * 200; } x.putImageData(m, 0, 0); return gc[k] = q; }
-return { frame, king, KING: Object.entries({ idle: 4, walk: 6, slam: 3, spin: 2, rush: 2, cast: 2, stun: 2 }).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => [k, i])), Grid, M, mk, metal, cloth, toCanvas, glow, W, H, X, G, RIM, WPN, sm, tf };
+return { frame, ready, big, king, KING: Object.entries({ idle: 4, walk: 6, slam: 3, spin: 2, rush: 2, cast: 2, stun: 2 }).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => [k, i])), Grid, M, mk, metal, cloth, toCanvas, glow, W, H, X, G, RIM, WPN, sm, tf };
 })();
