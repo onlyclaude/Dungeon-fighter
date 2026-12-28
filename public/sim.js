@@ -46,10 +46,10 @@ export const SIM = (() => {
   // 적에게 닿는지: 몸 크기는 가로 16, 앞뒤 12
   const slashHits = (p, A, e) => { const d = (e.x - p.x) * p.f; return d > -20 && d < A.reach + 12 && Math.abs(e.y - p.y) < A.dep + 8; }, shotHits = (s, e, r = 0) => Math.abs(e.x - s.x) < 18 + r && Math.abs(e.y - s.y) < 14 + r * .7;
   const wallAt = (x, y) => x < 8 || x > ROOM.w - 8 || y < 0 || y > ROOM.d + 6 || ROOM.solids.some(([k, cx, by, w, h]) => k === 'pillar' && Math.abs(x - cx) < w / 2 - 6 && y > by - h && y < by);
-  const newShot = (p, A) => { const a = aimOf(p.aim); return { x: p.x + p.f * 30, y: p.y, vx: Math.cos(a) * A.sp, vy: Math.sin(a) * A.sp, left: A.range, A }; };
+  const newShot = (p, A) => { const a = aimOf(p.aim); return { x: p.x + Math.cos(a) * 26, y: p.y + Math.sin(a) * 8, vx: Math.cos(a) * A.sp, vy: Math.sin(a) * A.sp, left: A.range, A }; };
   // 갑옷 병사: 예고 0.8초, 빈틈 0.9초, 맞는 자리는 앞쪽 타원
   const FOE = { hp: 120, dmg: 18, wind: 24, rest: 27, speed: 80 / RATE, stroll: 30 / RATE, ox: 46, rx: 58, ry: 25 };
   const strikeHits = (z, p) => ((p.x - z.x) / FOE.rx) ** 2 + ((p.y - z.y) / FOE.ry) ** 2 < 1;
   const dirOf = (dx, dy) => !dx && !dy ? 0 : (Math.round(Math.atan2(dy, dx) / (Math.PI / 8)) + 16) % 16 + 1;
-  return { VER: 4, RATE, STEP, ROOM, KIT, FOE, SAFE, ATK, DODGE, DIR, move, shift, act, busy, pack, aimOf, newBody, newShot, slashHits, shotHits, strikeHits, wallAt, dirOf, hitAt, Q };
+  return { VER: 5, RATE, STEP, ROOM, KIT, FOE, SAFE, ATK, DODGE, DIR, move, shift, act, busy, pack, aimOf, newBody, newShot, slashHits, shotHits, strikeHits, wallAt, dirOf, hitAt, Q };
 })();

@@ -26,18 +26,20 @@ export class RoomServer {
   receive(id, raw) {
     const p = this.players.get(id); if (!p || raw.length > 2000) return; let m; try { m = JSON.parse(raw); } catch { return; } if (!m) return; this.stats.got++;
     if (m.t === 'me') { this.look(p, m); this.who(); }
-    if (m.k > 0) p.lag = Math.max(0, Math.min(18, this.tick - m.k));                       // 이 사람이 화면에서 보고 있는 때와의 차이
+    if (m.t === 'ping' && m.k > 0 && !p.q.length) this.eye(p, m.k);
     if (m.t === 'ping') p.send(JSON.stringify({ t: 'pong', a: +m.a || 0 }));
     // 누른 방향을 순서대로 쌓는다: [시작 번호, 방향, 방향, ...]
-    if (m.t === 'in' && Array.isArray(m.d)) { const s = m.s | 0; m.d.slice(0, 60).forEach((d, i) => { const n = s + i, last = p.q.length ? p.q[p.q.length - 1][0] : p.seq; if (n === last + 1 && p.q.length < 120) { if (!p.q.length && !p.m) p.wait = 1; p.q.push([n, d >= 0 && d < 16384 && (d & 31) <= 16 ? d | 0 : 0]); } }); }
+    if (m.t === 'in' && Array.isArray(m.d)) { const s = m.s | 0; m.d.slice(0, 60).forEach((d, i) => { const n = s + i, last = p.q.length ? p.q[p.q.length - 1][0] : p.seq; if (n === last + 1 && p.q.length < 120) { if (!p.q.length && !p.m) p.wait = 1; p.q.push([n, d >= 0 && d < 16384 && (d & 31) <= 16 ? d | 0 : 0, m.k > 0 ? m.k - (m.d.length - 1 - i) : 0]); } }); }
   }
+  // 이 사람이 화면에서 보고 있는 때와 지금의 차이. 입력을 실제로 처리하는 순간에 잰다
+  eye(p, k) { p.lag = Math.max(0, Math.min(18, this.tick - k)); }
   step() {
     this.tick++; let moved = this.war.foes.length > 0; if (this.tick % 30 === 0) this.sweep();
     for (const p of this.players.values()) {
       if (p.away) continue; p.tok = Math.min(45, p.tok + 1); if (p.wait > 0) { p.wait--; continue; }       // 조금 모아 두고 고르게 꺼내 쓴다
       // 밀린 입력은 순간 이동처럼 보이지 않게 1.3배에서 2배 빠르기로 천천히 따라잡는다
       const L = p.q.length; let n = L > 24 ? 2 : L > 10 ? 1 + this.tick % 2 : L > 4 ? 1 + (this.tick % 3 === 0) : 1; if (!L && p.m && ++p.idle > 8) { p.m = 0; moved = true; }
-      while (n-- > 0 && p.q.length) { if (p.tok < 1) { this.stats.capped++; break; } p.tok--; const [s, d] = p.q.shift(); p.seq = s; const A = SIM.act(p, d, p.c); if (A) this.war.swing(p, A); if (p.act === 2) p.safe = SIM.SAFE - p.at + 1; else if (p.safe > 0) p.safe--; p.idle = 0; moved = true; }   // 시간보다 빨리 움직이는 것은 막는다
+      while (n-- > 0 && p.q.length) { if (p.tok < 1) { this.stats.capped++; break; } p.tok--; const [s, d, k] = p.q.shift(); p.seq = s; if (k > 0) this.eye(p, k); const A = SIM.act(p, d, p.c); if (A) this.war.swing(p, A); if (p.act === 2) p.safe = SIM.SAFE - p.at + 1; else if (p.safe > 0) p.safe--; p.idle = 0; moved = true; }   // 시간보다 빨리 움직이는 것은 막는다
     }
     this.war.step(); if (this.war.ev.length) moved = true; if (moved) this.quiet = 0; else this.quiet++; if (this.quiet < 6 || this.quiet % 15 === 0) this.snap();
   }

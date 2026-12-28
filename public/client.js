@@ -62,7 +62,7 @@ export class GameClient {
   aim(dir) {
     const m = this.me, K = SIM.KIT[this.cls], A = K.atk[m.co % K.atk.length], R = (A.reach || A.range) + 50, v = SIM.DIR[dir] || [0, 0]; let best = null, bs = 1e9;
     for (const e of this.world.foes) { if (e.st === 4 || e.st === 5) continue; const dx = e.x - m.x, dy = e.y - m.y, d = Math.hypot(dx, dy * 1.4); if (d > R) continue; const s = d - (v[0] || v[1] ? (dx * v[0] + dy * v[1]) / (Math.hypot(v[0], v[1]) * (d || 1)) * 90 : dx * m.f > 0 ? 25 : 0); if (s < bs) { bs = s; best = e; } }
-    if (best) { let dx = best.x - m.x; const dy = best.y - m.y; dx -= Math.sign(dx) * Math.min(30, Math.abs(dx) - 1); return Math.atan2(dy, dx); } return v[0] || v[1] ? Math.atan2(v[1], v[0]) : m.f > 0 ? 0 : Math.PI;
+    if (best) return Math.atan2(best.y - m.y, best.x - m.x); return v[0] || v[1] ? Math.atan2(v[1], v[0]) : m.f > 0 ? 0 : Math.PI;
   }
 }
 // 인터넷 연결. 끊기면 60초 동안 스스로 다시 잇는다. 받은 시각을 적어 두었다가 화면을 그리기 직전에 처리한다.
