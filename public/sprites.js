@@ -129,34 +129,27 @@ const two = (r, p, id, k0, k1, k2) => p.k === 0 ? k0 : p.k === 1 ? k1 : p.k === 
 
 /* ---------- 직업 10개 ---------- */
 const RIM = { destroyer: '#ff7a35', gunslinger: '#46dccb', elemental: '#7aa8ff', necromancer: '#64f08a', souleater: '#ff3d5e', dimension: '#c678ff', infighter: '#ffab2e', hawkeye: '#a8dc60', blade: '#cfc6ff', weaponmaster: '#52b0ff', husk: '#7c86a0', skel: '#64f08a', archer: '#7fa8a0', hound: '#b07a5a' };
-// 소울이터의 얼굴: H 머리, h 윤기, S와 D 머리 그늘, F 살, s와 d 살 그늘, B 볼, L 속눈썹, e 흰자, R r p 눈동자, w 눈빛, M 입
-const TINT = { H: 0xd8d2e8, h: 0xf7f4fd, S: 0xa79dc4, D: 0x6b6090, F: 0xfde3d4, s: 0xeebba8, d: 0xc98c80, B: 0xf9aca4, L: 0x2c1424, e: 0xf6ecf4, R: 0x7e1234, r: 0xd62c52, p: 0xff93a8, w: 0xffffff, M: 0xc0566a }, MAID = [
-  '.........HHHHHHHHH........',
-  '......HHHHHHHHHHHHHH......',
-  '....SHHHHHHSHHHHHHHHHH....',
-  '...SHHHHHHSHHHHHHSHHHHH...',
-  '...SHHhhhHHhhhhHHhhhHHHH..',
-  '..SHHhhhhhhhhhhhhhhhhhHH..',
-  '..SHHhhhhhhhhhhhhhhhhhHHH.',
-  '..SHHHhhHhhhhHhhhhHhhHHSH.',
-  '..SHHHHhHHhhHHHhhHHHhHHSH.',
-  '..SHSHHHSHHHHSHHHHSHHHHSH.',
-  '..SHSHHHSHHHSSHHHSSHHHSSH.',
-  '..SHSHHSsSHHSFSHHSFSHHSSH.',
-  '..SHSHHSFFSHSFFSHSFFSHFSH.',
-  '..SHDHSsFFFSFFFFSFFFFSFSH.',
-  '..SHDHSsLLLLLFFFFLLLLFFSH.',
-  '..SHDHSLLRRRFFFFFRRRLFFSH.',
-  '..SHDHSsLwRRrFFFwRRrFFsSH.',
-  '..SHDHSsFwrrrFFFwrrrFFsSH.',
-  '..SHDHSsFrppeFFFrppFFFsSS.',
-  '..SHDHSsBsppFFFFspFBBFsHS.',
-  '..SHDHSsBBFFFFFsFFFBFsSHS.',
-  '..SSDHSssFFFFFFFFFFFsSHS..',
-  '...SDHS.ssFFFFMMFFFs.SHS..',
-  '...SDHS..dsFFFFFFFs..SS...',
-  '...SDHS....dsFFFs....S....',
-  '...SDHS......dd...........'
+// 소울이터의 얼굴: H 머리, h 윤기, S와 D 머리 그늘, F 살, s와 d 살 그늘, L 속눈썹, R과 r 눈동자, w 눈빛, M과 m 입술
+const TINT = { H: 0xe6d3dc, h: 0xfdf6f8, S: 0xb892a8, D: 0x7d5872, F: 0xfbe4da, s: 0xe2b0a6, d: 0xb67a7c, L: 0x23101c, e: 0xf2e6ea, R: 0x8a1030, r: 0xe0345a, w: 0xffffff, M: 0xb01c3a, m: 0xe05a6c }, MAID = [
+  '......HHHHHHH.....',
+  '....HHHHHHHHHHH...',
+  '...HHhhhHHhhhHHH..',
+  '..SHhhhhhHhhhhHHH.',
+  '..SHhhhhHHHhhhhHH.',
+  '.SHHhhhHHSFHhhhHS.',
+  '.SHHHhHHSFFFHhhHS.',
+  '.SHHHHHSFFFFFHhHS.',
+  '.SHHHHSFDDFFFDHHS.',
+  '.SHHHSLLLLFFFLLLS.',
+  '.SHHHSseRwFFFeRwS.',
+  '.SDHHSsFrrFFFFrrS.',
+  '.SDHHSFFFFFFFFFsS.',
+  '.SDHHSsFFFFFsFFs..',
+  '..DHHSsFFFFFFFFs..',
+  '..DHHHSsFFMMMFs...',
+  '..DHHHS.sFFmFs....',
+  '..DHHHS..sFFs.....',
+  '..DHHS....sd......',
 ];
 const C = {
   destroyer(g, p) {
@@ -212,32 +205,44 @@ const C = {
     for (const s of [T(-8, 20), T(9, 19)]) g.form(g.poly(sm([[s[0] - 6, s[1] + 4], [s[0] - 3, s[1] - 4], [s[0] + 3, s[1] - 4], [s[0] + 6, s[1] + 5], [s[0], s[1] + 2]])), M.bone, { R: 3 });
     WPN.skullstaff(g, h, a, p.t); const e = arm(g, T(7, 18), h, robe, robe, M.dead); g.form(g.poly([[e[0] - 2, e[1] - 3], [h[0] - 2, h[1] - 3], [h[0], h[1] + 4], [h[0] - 5, h[1] + 13], [h[0] - 7, h[1] + 9], [e[0] - 3, e[1] + 6]]), robe, { R: 3 });
   },
-  // 영혼을 거두는 소녀 사신: 끝이 붉게 물드는 은발, 검은 드레스, 옆머리에 걸친 해골 가면
+  // 영혼을 거두는 사신: 바람에 날리는 긴 머리, 붉은 안감의 검은 코트, 허벅지까지 오는 부츠, 한쪽 어깨의 해골 갑옷
   souleater(g, p) {
-    const r = rig(p, { lean: 4 }), T = r.T, f = r.flow, up = r.up, dr = cloth('#25222f'), sc = cloth('#97203a'), hair = mk('#d6d0e2', [.62, .34, 0, .34, .8]), sk = mk('#f0cbb6', [.62, .3, 0, .3, .6]), lace = mk('#cfc8da', [.6, .34, 0, .4, .8]), [h, a, u] = two(r, p, [T(14, 8), 112, -17], [T(-7, 15), 152, -15], [T(22, 15), 22, -16], [T(20, 6), -34, -16]), hb = tf(h, a, [[u, 0]])[0], z = r.hip, [x, y] = [r.C[0], r.C[1] - 1];
-    if (p.k < 0) WPN.scythe(g, h, a);
-    // 머리카락은 아래로 갈수록 붉어진다
-    const lock = (pts, R = 5, y0 = y + 14, len = 26) => { const m = g.poly(sm(pts)); g.form(m, hair, { R }); for (const i of m) { const t = Math.max(0, Math.min(1, ((i / g.w | 0) - y0 + up * 9) / len)); if (t > 0) g.d[i] = mixN(g.d[i], 0x9c1c36, t * .82); } };
-    lock([[x + 3, y - 2], [x - 1, y + 14], [x - 2 - f * .3, y + 30 - up * 3], [x - 8 - f * .5, y + 45 - up * 10], [x - 10 - f * .7, y + 38 - up * 8], [x - 14 - f * .8, y + 47 - up * 12], [x - 13 - f * .3, y + 20], [x - 9, y - 2]], 6);
-    lock([[x - 2, y - 9], [x - 11, y - 6], [x - 15 - f * .3, y + 12], [x - 20 - f * .9, y + 28 - up * 6], [x - 27 - f * 1.5, y + 46 - up * 18], [x - 19 - f * 1.2, y + 43 - up * 13], [x - 15 - f * .9, y + 50 - up * 15], [x - 11 - f * .5, y + 39 - up * 9], [x - 5, y + 30], [x - 1, y + 10]], 6); for (const [a0, b0, c0, k] of [[-8, 0, -20, .4], [-5, 4, -14, .34], [-10, 6, -23, .3]]) g.fold([x + a0, y + b0], [x + c0 - f, y + 38 - up * 11], k);
-    if (p.k !== 0) arm(g, T(-5, 18.5), hb, dr, dr, sk, .84, .2);
-    for (const s of ['B', 'F']) { const d = s === 'B' ? .22 : 0, k = r['k' + s], t = r['f' + s], h0 = [z[0] + (d ? -2 : 3), z[1]]; g.form(g.cap(h0, k, 4, 2.9), M.black, { R: 4, dim: d }); g.form(g.cap(k, [t[0], t[1] - 2], 3, 2), M.dark, { R: 3, dim: d }); g.form(g.poly([[t[0] - 2.6, t[1] - 4], [t[0] + 2, t[1] - 4], [t[0] + 7, t[1] + 1.4], [t[0] + 7, t[1] + 3], [t[0] + 2, t[1] + 2], [t[0] - 1, t[1] + 1], [t[0] - 1.4, t[1] + 3], [t[0] - 3, t[1] + 3]]), M.dark, { R: 3, dim: d }); g.line([k[0] - 3, k[1] + 3], [k[0] + 3, k[1] + 2.4], sc[d ? 1 : 3]); }
-    // 드레스: 붉은 안감, 검은 겉치마, 흰 레이스
-    const sw = f * .5, hem = (dx, dy, n, w0, w1) => { const o = []; for (let i = 0; i <= n; i++) { const t = i / n; o.push([z[0] - w0 - sw + (w0 + w1 + sw * .6) * t + dx, z[1] + dy - Math.abs(t - .5) * 3 + (i % 2 ? 2.4 : 0) - up * (1 - t) * 4]); } return o; }, skirt = (dx, dy, w0, w1, rp) => { const H0 = hem(dx, dy, 8, w0, w1); g.form(g.poly([T(-4.6, 4), T(4.8, 4), [z[0] + w1 * .72, z[1] + dy * .45], ...H0.slice().reverse(), [z[0] - w0 * .8 - sw * .6, z[1] + dy * .45]]), rp, { R: 5 }); return H0; };
-    skirt(-1, 23, 14, 12, sc); const H1 = skirt(0, 18.5, 13, 12.4, dr); for (let i = 0; i < 8; i++) g.line(H1[i], H1[i + 1], lace[i % 2 ? 2 : 3]); for (const d of [-8, -3, 2, 7]) g.fold([z[0] + d * .4, z[1] + 2], [z[0] + d - sw * .7, z[1] + 16], .45);
-    // 허리를 조인 윗옷과 붉은 끈
-    g.form(g.cap(T(0, 20), [x, y + 6], 2), sk, { R: 2 }); g.form(g.poly(sm([T(-6, 20), T(-2, 22), T(3, 22), T(6.8, 19.4), T(6.6, 13.6), T(3.9, 7.4), T(5, 2), T(-5, 2), T(-3.9, 7.4), T(-5.8, 13)])), dr, { R: 4 }); for (const v of [6, 9, 12]) { g.line(T(.4, v), T(3, v + 1.6), sc[3]); g.line(T(.4, v + 1.6), T(3, v), sc[2]); } g.form(g.poly([T(-5, 3), T(5.2, 3), T(5.6, .4), T(-5.4, .4)]), sc, { R: 2 }); g.form(g.poly(sm([T(-4, 21), T(1, 22), T(6, 20), T(4.4, 17.6), T(1.6, 18.6), T(-2, 18)])), lace, { R: 2 }); g.form(g.poly([T(1.6, 19), T(4.6, 21), T(4.4, 17), T(1.8, 18), T(-.6, 16.6), T(-.4, 20.4)]), sc, { R: 2 }); g.set(...T(2, 18.4), 0x7ff5dc, 1); g.set(...T(2, 17.6), 0x35c8a8, 1);
-    // 뒤쪽 큰 리본
-    const bw = [x - 10, y - 5]; g.form(g.poly(sm([bw, [bw[0] - 7, bw[1] - 8], [bw[0] - 11, bw[1] - 4], [bw[0] - 8, bw[1] + 1]])), dr, { R: 3 }); g.form(g.poly(sm([bw, [bw[0] - 9, bw[1] + 3], [bw[0] - 9, bw[1] + 8], [bw[0] - 3, bw[1] + 6]])), dr, { R: 3 }); g.form(g.poly([[bw[0] - 1, bw[1] + 2], [bw[0] - 5 - f * .5, bw[1] + 17 - up * 4], [bw[0] - 8 - f * .7, bw[1] + 15 - up * 5], [bw[0] - 10 - f * .8, bw[1] + 19 - up * 6], [bw[0] - 3, bw[1] + 2]]), sc, { R: 2 });
-    // 얼굴과 앞머리는 한 점씩 직접 찍은 그림을 쓴다
-    lock([[x - 7, y + 2], [x - 10, y + 10], [x - 10 - f * .2, y + 22], [x - 7 - f * .3, y + 30 - up * 3], [x - 5.6, y + 20], [x - 5, y + 8]], 3, y + 12, 16);
-    const X0 = Math.round(x) - 12, Y0 = Math.round(y) - 17; MAID.forEach((row, b) => { for (let c = 0; c < row.length; c++) { const q = TINT[row[c]]; if (q !== undefined) g.set(X0 + c, Y0 + b, q, c > 3); } });
-    // 옆머리에 비스듬히 쓴 해골 가면
-    const mk0 = mk('#d8d2dc', [.6, .32, 0, .4, .8]), m = [x - 10.4, y - 11]; g.form(g.poly(sm([[m[0] - 3, m[1] - 2.6], [m[0] + .6, m[1] - 4.6], [m[0] + 4, m[1] - 2.4], [m[0] + 3.6, m[1] + 1], [m[0] + 1.6, m[1] + 4], [m[0] - 1.4, m[1] + 3.6], [m[0] - 3, m[1] + .6]])), mk0, { R: 3 }); for (const d of [-1.4, 1.8]) { g.set(m[0] + d, m[1] - .6, INK); g.set(m[0] + d, m[1] + .4, 0x46e0c4, 1); } g.line([m[0] - .4, m[1] + 2.6], [m[0] + 1.6, m[1] + 2.4], 0x5c586a);
-    if (p.k === 0) { WPN.scythe(g, h, a); arm(g, T(-5, 18.5), hb, dr, dr, sk, .84); } if (p.k > 0) WPN.scythe(g, h, a);
-    const e = arm(g, T(5.4, 18.6), h, dr, dr, sk, .84); g.form(g.ell(...T(5.8, 18.4), 4.2, 4), dr, { R: 4 }); const cf = [h[0] + (e[0] - h[0]) * .22, h[1] + (e[1] - h[1]) * .22]; g.form(g.ell(cf[0], cf[1], 3, 2.8), lace, { R: 2 }); g.line([cf[0] - 1, cf[1]], [cf[0] + 1, cf[1]], sc[3]);
-    // 맴도는 영혼
-    const q = [0, -1, -2, -1][p.t % 4]; if (p.w < 0 && p.k < 0) flame(g, X + 33, 60 - q, .8, p.t, [0x0f4a40, 0x35c8a8, 0xe0fff6, '#2fd8b8']);
+    // 다른 직업보다 다리가 길고 머리가 작은 몸
+    const b = p.w < 0 && p.k < 0 ? [0, 0, 1, 1][p.t] : 0; let hip = [X - 1, G - 43 + b * .5], lean = 1, fB = [X - 10, G - 3], fF = [X + 7, G - 3], f = [6, 8, 9.5, 8][p.t % 4], up = 0;
+    if (p.w >= 0) { const w = p.w / 6 * 6.283, F = q => [X - 2 + Math.cos(q) * 20, G - 3 - Math.max(0, Math.sin(q)) * 13]; fF = F(w); fB = F(w + 3.1416); hip = [X - 1, G - 42 + Math.abs(Math.sin(w)) * 2.6 - 1]; lean = 7; f = 17 + Math.sin(w) * 2; up = 1; }
+    if (p.k === 0) { hip = [X - 6, G - 40]; lean = -4; fB = [X - 20, G - 3]; fF = [X + 9, G - 3]; f = 0; } if (p.k === 1) { hip = [X + 4, G - 36]; lean = 10; fB = [X - 23, G - 3]; fF = [X + 24, G - 3]; f = 19; up = 1; } if (p.k === 2) { hip = [X + 5, G - 34]; lean = 12; fB = [X - 22, G - 3]; fF = [X + 24, G - 3]; f = 13; }
+    const L = 21, u0 = [lean / L, -Math.sqrt(1 - (lean / L) ** 2)], f0 = [-u0[1], u0[0]], T = (a, c) => [hip[0] + u0[0] * (c + b * c / L) + f0[0] * a, hip[1] + u0[1] * (c + b * c / L) + f0[1] * a], N = T(0, L), x = Math.round(N[0] + 1 + lean * .12), y = Math.round(N[1] - 9);
+    const lea = mk('#34303e', [.78, .46, 0, .3, .84], 0xf4ecff), co = cloth('#23202a'), red = cloth('#a3142c'), hair = mk('#dcc3cf', [.66, .38, 0, .36, .82]), sk = mk('#f6d9cc', [.6, .3, 0, .3, .6]), sil = metal('#8d92a4'), bt = mk('#2f2b39', [.78, .46, 0, .22, .5], 0xe8e0ff), r = { hip, T, N, C: [x, y], L, flow: f, up };
+    const [h, a, u] = two(r, p, [T(17, 7), 108, -20], [T(-6, 15), 152, -16], [T(22, 14), 22, -17], [T(20, 6), -34, -17]), hb = p.k < 0 ? T(-6.6, p.w < 0 ? 2.4 : 6) : tf(h, a, [[u, 0]])[0], z = hip; if (p.k < 0) WPN.scythe(g, h, a);
+    // 코트: 안쪽은 붉고 겉은 검다. 바람에 왼쪽으로 크게 펼쳐진다
+    const wv = Math.sin(p.t * 1.571) * 1.5, by = G - 9 - up * 9, sx = z[0] - 24 - f * 1.35, inner = [T(-5, L), T(-8, 10), [z[0] - 10 - f * .4, z[1] + 3], [z[0] - 18 - f * .9, z[1] + 17 - up * 4], [sx, by - 9 + wv - up * 3], [sx + 5, by - 1 + wv], [sx + 11, by - 7], [sx + 15, by + 3], [sx + 21 + f * .2, by - 3], [z[0] - 1, by + 1], [z[0] + 4, z[1] + 16], T(4, 0)];
+    g.form(g.poly(inner), red, { R: 7 }); for (const [s, t, k] of [[-7, 9, .55], [-4, 15, .5], [-1, 21, .45]]) g.fold([z[0] + s, z[1] + 3], [sx + t, by - 4], k); for (const [s, t] of [[-6, 11], [-2, 18]]) g.fold([z[0] + s, z[1] + 6], [sx + t, by - 5], .22, 0xff8090);
+    g.form(g.poly(sm([T(-4, L + 1), T(-8, 14), [z[0] - 11 - f * .45, z[1] + 1], [z[0] - 20 - f, z[1] + 15 - up * 4], [sx - 3, by - 8 + wv - up * 3], [sx + 1, by - 5 + wv], [z[0] - 15 - f * .8, z[1] + 18 - up * 3], [z[0] - 7 - f * .3, z[1] + 5], T(-4, 10)])), co, { R: 4 });
+    // 머리카락: 굵은 흐름 하나가 바람을 타고, 끝에서 여러 갈래로 갈라진다
+    const e0 = up ? .74 : 1, HL = 27 + f * 1.55, HD = p.k === 0 ? 47 : 37 * e0 - f * .35, wave = s => Math.sin(s * 4.4 + p.t * 1.571) * 3 * s, tip = (v, s, l = 1) => [x - 3 - HL * l * s ** .85, y - 7 + v * 9 + (HD * (.5 + v * .62)) * s ** 1.35 + wave(s) + Math.sin(v * 9) * 2 * s];
+    const m = new Set(), cone = (v, l, w0) => { for (let i = 0; i < 28; i++) { const s = i / 28; for (const j of g.cap(tip(v, s, l), tip(v, s + 1 / 28, l), Math.max(.45, w0 * (1 - s * s) ** .9), Math.max(.45, w0 * (1 - (s + .036) ** 2) ** .9))) m.add(j); } }; for (const [v, l, w0] of [[0, 1.16, 2.6], [.2, .98, 3.6], [.4, 1.12, 3.8], [.62, .95, 3.8], [.82, 1.04, 3.5], [1, .82, 3]]) cone(v, l, w0);
+    g.form(m, hair, { R: 7 }); for (const j of m) { const s = (x - 3 - j % g.w) / HL; if (s > .32) g.d[j] = mixN(g.d[j], 0x9a3458, Math.min(.74, (s - .32) * .95)); }
+    for (let k = 0; k < 9; k++) { const v = k / 8 * .98 + .01, l = .92 - (k % 3) * .1; for (let i = 1; i < 34; i++) { const s = i / 36, q = tip(v, s, l); if (m.has(Math.round(q[1]) * g.w + Math.round(q[0]))) g.fold(q, q, k % 2 ? .3 : .34, k % 2 ? 0x5a2440 : 0xfff4f6); } }
+    const sleeve = (s, hd, d, bend) => { const e = ik(s, hd, 12, 12, bend); g.form(g.cap(s, e, 3.3, 2.5), co, { R: 3, dim: d }); g.form(g.cap(e, [e[0] + (hd[0] - e[0]) * .7, e[1] + (hd[1] - e[1]) * .7], 2.6, 3), co, { R: 3, dim: d }); g.form(g.cap([e[0] + (hd[0] - e[0]) * .66, e[1] + (hd[1] - e[1]) * .66], hd, 1.9, 1.7), lea, { R: 2, dim: d }); g.form(g.ell(hd[0], hd[1], 2.2, 2.1), lea, { R: 2, dim: d }); const c = [e[0] + (hd[0] - e[0]) * .6, e[1] + (hd[1] - e[1]) * .6], q = Math.atan2(hd[1] - e[1], hd[0] - e[0]); g.line([c[0] - Math.sin(q) * 3, c[1] + Math.cos(q) * 3], [c[0] + Math.sin(q) * 3, c[1] - Math.cos(q) * 3], red[d ? 1 : 3]); return e; };
+    if (p.k > 0) sleeve(T(-4.6, 18.6), hb, .2, 1);
+    // 다리: 윤이 나는 긴 부츠, 은빛 죔쇠, 가는 굽
+    const leg2 = (ft, B) => { const d = B ? .2 : 0, h0 = [z[0] + (B ? -2.4 : 2.4), z[1] + 1], k = ik(h0, ft, 21.5, 20.5, -1), mid = q => [h0[0] + (k[0] - h0[0]) * q, h0[1] + (k[1] - h0[1]) * q]; g.form(g.cap(h0, k, 4.7, 3), M.black, { R: 4, dim: d }); g.form(g.cap(mid(.45), k, 4, 3.1), bt, { R: 4, dim: d }); const c = [k[0] + (ft[0] - k[0]) * .38 - .6, k[1] + (ft[1] - k[1]) * .38]; g.form(g.cap(k, c, 3, 3.1), bt, { R: 3, dim: d }); g.form(g.cap(c, [ft[0], ft[1] - 3], 3, 1.8), bt, { R: 3, dim: d }); g.form(g.poly([[ft[0] - 2.4, ft[1] - 5], [ft[0] + 1.6, ft[1] - 5], [ft[0] + 7.6, ft[1] + 1.6], [ft[0] + 7.8, ft[1] + 3], [ft[0] + 3, ft[1] + 2.8], [ft[0] - .6, ft[1] - .4], [ft[0] - 1.4, ft[1] + 3], [ft[0] - 2.6, ft[1] + 3]]), bt, { R: 3, dim: d });
+      const q = mid(.45), n = Math.atan2(k[1] - h0[1], k[0] - h0[0]), nx = -Math.sin(n), ny = Math.cos(n); g.line([q[0] + nx * 4, q[1] + ny * 4], [q[0] - nx * 4, q[1] - ny * 4], sil[B ? 1 : 3]); if (!B) { g.line([mid(.3)[0] + nx * 4, mid(.3)[1] + ny * 4], [mid(.3)[0] - nx * 4, mid(.3)[1] - ny * 4], red[3]); for (const s of [.2, .55]) { const v = [k[0] + (ft[0] - k[0]) * s, k[1] + (ft[1] - k[1]) * s]; g.line([v[0] - 2.4, v[1]], [v[0] + 2.4, v[1] + .6], bt[0]); g.set(v[0] + 1.4, v[1], sil[4]); } } };
+    leg2(fB, 1); leg2(fF, 0);
+    // 몸: 허리가 잘록한 검은 가죽옷
+    g.form(g.cap(T(.4, L - 1), [x + 1, y + 6], 1.9), sk, { R: 2 }); g.form(g.poly(sm([T(-5.4, L - 1.4), T(-1.6, L + .4), T(2.4, L + .4), T(5.6, L - 1.6), T(6.6, 14.6), T(5.6, 12), T(3.1, 8), T(4.4, 3.6), T(6, -1), T(3.6, -5), T(-3.6, -5), T(-6, -1), T(-4.4, 3.6), T(-3.2, 8), T(-4.8, 13.6)])), lea, { R: 4 });
+    g.line(T(1.8, L - 1), T(1.6, 9), red[3]); g.line(T(2.6, 18), T(5, 16.6), lea[4]); g.fold(T(-3, 12), T(5.6, 11.6), .45); g.form(g.poly([T(-3.6, 9.6), T(3.4, 9.2), T(3.9, 4.6), T(-4, 5)]), red, { R: 3 }); for (const v of [-1.4, .4, 2.2]) g.line(T(v, 9), T(v * 1.1, 5), 0x4a0a18); for (const v of [3.2]) { g.line(T(-4, v), T(4, v - .4), 0x15121a); g.set(...T(2, v), sil[4]); g.set(...T(2.8, v), sil[3]); } g.form(g.poly([T(-6.2, .4), T(6.4, -1), T(6.2, -2.8), T(-6, -1.4)]), M.leaD, { R: 2 }); g.form(g.ell(...T(3, -1.4), 1.8, 1.7), sil, { R: 2 }); g.line(T(-3, -1), T(1, -4.4), sil[2]); g.line(T(1, -4.4), T(3, -2.4), sil[3]);
+    g.form(g.poly([T(-.6, L + .6), T(4, L + .2), T(3.4, 16.4)]), sk, { R: 2 }); g.line(T(-1.4, L + .4), T(3, 15.6), red[3]); g.line(T(4.6, L), T(3.4, 15.6), red[2]); g.line([x - .4, y + 8], [x + 3, y + 8.4], 0x1a1420); g.set(x + 2, y + 9, 0x7ff5dc, 1);
+    // 쉬거나 달릴 때는 한 손을 허리에 얹는다
+    if (p.k < 0) sleeve(T(-4.8, 18.4), hb, .1, 1);
+    // 앞쪽 코트 자락
+    g.form(g.poly(sm([T(4, L - 2), T(6.6, L - 4), T(5.6, 8), [z[0] + 8 - f * .1, z[1] + 6], [z[0] + 11 - f * .5, z[1] + 21 - up * 3], [z[0] + 5 - f * .6, z[1] + 17 - up * 3], [z[0] + 5, z[1] + 4], T(4, 8)])), co, { R: 3 }); g.line([z[0] + 5, z[1] + 5], [z[0] + 5 - f * .6, z[1] + 16 - up * 3], red[3]);
+    // 얼굴은 한 점씩 직접 찍은 그림을 쓴다
+    const X0 = x - 7, Y0 = y - 11; MAID.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const q = TINT[row[i]]; if (q !== undefined) g.set(X0 + i, Y0 + j, q, i > 2); } }); g.set(X0 + 4, Y0 + 13, 0x5ff0d0, 1); g.set(X0 + 4, Y0 + 14, 0x2fa890, 1);
+    if (p.k === 0) { WPN.scythe(g, h, a); sleeve(T(-4.6, 18.6), hb, 0, 1); } if (p.k > 0) WPN.scythe(g, h, a); sleeve(T(5, 18.4), h, 0, p.k < 0 ? -1 : 1);
+    // 어깨 갑옷은 은빛 뿔 하나, 해골은 허리에 매단다
+    const q = T(5, 19); g.form(g.poly(sm([[q[0] - 1.6, q[1] + 2.6], [q[0] - 1.6, q[1] - 1.4], [q[0] + 1, q[1] - 2.4], [q[0] + 4, q[1] + .6], [q[0] + 3, q[1] + 3.4]])), lea, { R: 3 }); g.form(g.poly([[q[0] + 1, q[1] - 2], [q[0] + 6.6, q[1] - 5], [q[0] + 4, q[1]]]), sil, { R: 2 });
+    const c = [Math.round(z[0] - 4), Math.round(z[1] + 2)], bn = 0xd9d2d6; for (const [a0, b0, k0] of [[-1, -2, bn], [0, -2, 0xf4eef0], [1, -2, bn], [-2, -1, bn], [-1, -1, INK], [0, -1, bn], [1, -1, INK], [2, -1, 0x9a8e98], [-1, 0, 0x46e0c4], [1, 0, 0x46e0c4], [0, 0, bn], [-2, 0, bn], [2, 0, 0x9a8e98], [-1, 1, bn], [0, 1, 0x5c4a56], [1, 1, 0x9a8e98]]) g.set(c[0] + a0, c[1] + b0, k0, 1);
   },
   dimension(g, p) {
     const r = rig(p), T = r.T, coat = cloth('#33286c'), lin = cloth('#8c2f84'), wh = mk('#b9b6cf', [.7, .4, 0, .4, .8]), bk = mk('#262138'), f = r.flow, [cx, cy] = [r.N[0] - 3, r.N[1] - 1];
