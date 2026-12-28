@@ -1,4 +1,5 @@
 import { SHEET, FXS, CAST2, POSE as STANCES } from './sheets.js';
+import { WALK } from './walks.js';
 // 직업 도트 2판: 6등신 비율, 뼈대(관절) 기반 자세, 방향광 명암과 직업 색 역광.
 export const SPR = (() => {
 const W = 176, H = 164, X = 80, G = 122;
@@ -410,6 +411,12 @@ function card(x, id, w, h, hx, hy) { const q = castOf(id).im && castOf(id).f[id]
 // 이름으로 부르는 자세. 그림을 못 받았으면 null
 const posed = id => !!SHEETS[id]?.im, stance = (id, n) => cel(id, 0, 0, 0, n);
 function cel(id, s, i, alt, name) { const S = SHEETS[id], n = name || S.pose(s, i, alt), k = id + '/' + n; if (cache[k]) return cache[k]; const [x, y, w, h, a, b, W1, X1] = S.f[n], c = document.createElement('canvas'); if (X1) { c.ax = X1; c.ay = G; } c.width = W1; c.height = H; c.getContext('2d').drawImage(S.im, x, y, w, h, a, b, w, h); c.glow = []; return cache[k] = c; }
+/* 여덟 방향 걷기. d: 0 뒤, 1 뒤옆, 2 옆, 3 앞옆, 4 앞. i: 0 서기, -1 서서 숨쉬기, 1~18 걷기. 파일이 커서 그 직업이 화면에 나올 때 받고, 다 받기 전에는 null */
+const WALKS = {}, warm = id => { if (!WALK[id] || WALKS[id] || typeof Image === 'undefined') return; const S = WALKS[id] = { im: null }, im = new Image(); im.src = `walk-${id}.png`; im.decode().then(() => { S.im = im; }, () => { S.tries = 1; setTimeout(() => { delete WALKS[id]; }, 8000); }); };
+function walk(id, d, i) {
+  warm(id); const S = WALKS[id]; if (!S?.im) return null; const k = 'walk/' + id + d + '/' + i; if (cache[k]) return cache[k]; const [x, y, w, h, a, b] = WALK[id][d * 19 + Math.max(0, i)], c = document.createElement('canvas'); c.width = w; c.height = h; c.ax = X - a; c.ay = G - b; c.glow = []; const g = c.getContext('2d'); g.drawImage(S.im, x, y, w, h, 0, 0, w, h);
+  if (i < 0) { const hip = 84 - b; g.clearRect(0, 0, w, hip + 1); g.drawImage(S.im, x, y, w, hip, 0, 1, w, hip); } return cache[k] = c;
+}
 function frame(id, s, i, alt) {
   if (SHEETS[id]?.im) return cel(id, s, i, alt); if (!C[id]) id = 'destroyer'; return old(id, s, i, alt);
 }
@@ -421,5 +428,5 @@ function toCanvas(g) { const c = document.createElement('canvas'); c.width = g.w
 // 단계가 보이는 빛 번짐(도트 느낌 유지)
 const gc = {};
 function glow(c, r) { r = Math.max(2, Math.round(r)); const k = c + r; if (gc[k]) return gc[k]; const q = document.createElement('canvas'); q.width = q.height = r * 2 + 1; const x = q.getContext('2d'), m = x.createImageData(r * 2 + 1, r * 2 + 1), n = hx(c); for (let j = 0; j <= r * 2; j++) for (let i = 0; i <= r * 2; i++) { const d = 1 - Math.hypot(i - r, j - r) / r; if (d <= 0) continue; const v = Math.floor(d * d * 9 + ((i + j) % 2) * .5) / 9, o = (j * (r * 2 + 1) + i) * 4; m.data[o] = n >> 16; m.data[o + 1] = n >> 8 & 255; m.data[o + 2] = n & 255; m.data[o + 3] = v * 200; } x.putImageData(m, 0, 0); return gc[k] = q; }
-return { frame, old, posed, stance, fx, POSE: STANCES, names: id => Object.keys(SHEETS[id]?.f || {}), ready, big, card, king, KING: Object.entries({ idle: 4, walk: 6, slam: 3, spin: 2, rush: 2, cast: 2, stun: 2 }).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => [k, i])), Grid, M, mk, metal, cloth, toCanvas, glow, W, H, X, G, RIM, WPN, sm, tf };
+return { frame, old, posed, stance, walk, warm, fx, POSE: STANCES, names: id => Object.keys(SHEETS[id]?.f || {}), ready, big, card, king, KING: Object.entries({ idle: 4, walk: 6, slam: 3, spin: 2, rush: 2, cast: 2, stun: 2 }).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => [k, i])), Grid, M, mk, metal, cloth, toCanvas, glow, W, H, X, G, RIM, WPN, sm, tf };
 })();
