@@ -1,0 +1,6 @@
+{
+  "name": "dungeon-fighter",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node tests/move.mjs && node tests/online.mjs", "deploy": "npx wrangler deploy" }
+}
