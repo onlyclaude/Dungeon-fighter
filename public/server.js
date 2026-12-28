@@ -13,12 +13,12 @@ export class RoomServer {
     if (!p) {
       if (this.players.size >= 4) { send(JSON.stringify({ t: 'full' })); return 0; }
       const used = [...this.players.values()].map(q => q.slot), slot = [0, 1, 2, 3].find(s => !used.includes(s)), [x, y] = SIM.ROOM.spawn[slot], id = this.next++;
-      p = { ...SIM.newBody(x, y), id, slot, key: newKey(), seq: 0, tok: 30, c: 0, n: '', inv: 60, lag: 6, safe: 0, hp: 0 }; this.players.set(id, p);
+      p = { ...SIM.newBody(x, y), id, slot, key: newKey(), seq: 0, tok: 30, c: 0, n: '', inv: 60, lag: 6, safe: 0, hp: 0, sh: 0, shT: 0 }; this.players.set(id, p);
     }
     Object.assign(p, { send, q: [], wait: 0, m: 0, act: 0, at: 0, idle: 0, away: 0 }); this.look(p, hello); if (!p.hp && !p.dead) p.hp = SIM.KIT[p.c].hp;
     send(JSON.stringify({ t: 'hi', v: SIM.VER, id: p.id, key: p.key, b: this.row(p), o: this.own(p), s: p.seq, back })); this.who(); this.quiet = 0; return p.id;
   }
-  look(p, m) { if (m.c !== undefined) { const c = Math.max(0, Math.min(9, m.c | 0)); if (c !== p.c && p.hp) p.hp = Math.max(1, Math.round(p.hp / SIM.KIT[p.c].hp * SIM.KIT[c].hp)); if (c !== p.c) p.act = p.co = 0; p.c = c; } if (m.n !== undefined) p.n = text(m.n, 10); }
+  look(p, m) { if (m.c !== undefined) { const c = Math.max(0, Math.min(9, m.c | 0)); if (c !== p.c && p.hp) p.hp = Math.max(1, Math.round(p.hp / SIM.KIT[p.c].hp * SIM.KIT[c].hp)); if (c !== p.c) Object.assign(p, { act: 0, co: 0, mode: 0, g: 0, fury: 0, crit: 0, load: 0, am: [12, 4], cs: p.n === undefined || !p.hp ? [0, 0, 0, 0, 0, 0] : [150, 150, 150, 150, 600, 0] }); p.c = c; } if (m.n !== undefined) p.n = text(m.n, 10); }
   leave(id) { if (this.players.delete(id)) { this.who(); this.quiet = 0; } }
   // 연결만 끊긴 경우: 캐릭터는 그 자리에 남겨 둔다
   lost(id) { const p = this.players.get(id); if (!p || p.away) return; p.away = this.clock(); p.send = () => { }; p.q = []; p.m = 0; p.act = 0; this.who(); this.quiet = 0; }
@@ -29,7 +29,7 @@ export class RoomServer {
     if (m.t === 'ping' && m.k > 0 && !p.q.length) this.eye(p, m.k);
     if (m.t === 'ping') p.send(JSON.stringify({ t: 'pong', a: +m.a || 0 }));
     // 누른 방향을 순서대로 쌓는다: [시작 번호, 방향, 방향, ...]
-    if (m.t === 'in' && Array.isArray(m.d)) { const s = m.s | 0; m.d.slice(0, 60).forEach((d, i) => { const n = s + i, last = p.q.length ? p.q[p.q.length - 1][0] : p.seq; if (n === last + 1 && p.q.length < 120) { if (!p.q.length && !p.m) p.wait = 1; p.q.push([n, d >= 0 && d < 16384 && (d & 31) <= 16 ? d | 0 : 0, m.k > 0 ? m.k - (m.d.length - 1 - i) : 0]); } }); }
+    if (m.t === 'in' && Array.isArray(m.d)) { const s = m.s | 0; m.d.slice(0, 60).forEach((d, i) => { const n = s + i, last = p.q.length ? p.q[p.q.length - 1][0] : p.seq; if (n === last + 1 && p.q.length < 120) { if (!p.q.length && !p.m) p.wait = 1; p.q.push([n, d >= 0 && d < SIM.TOP && (d & 31) <= 16 ? d | 0 : 0, m.k > 0 ? m.k - (m.d.length - 1 - i) : 0]); } }); }
   }
   // 이 사람이 화면에서 보고 있는 때와 지금의 차이. 입력을 실제로 처리하는 순간에 잰다
   eye(p, k) { p.lag = Math.max(0, Math.min(18, this.tick - k)); }
@@ -39,16 +39,19 @@ export class RoomServer {
       if (p.away) continue; p.tok = Math.min(45, p.tok + 1); if (p.wait > 0) { p.wait--; continue; }       // 조금 모아 두고 고르게 꺼내 쓴다
       // 밀린 입력은 순간 이동처럼 보이지 않게 1.3배에서 2배 빠르기로 천천히 따라잡는다
       const L = p.q.length; let n = L > 24 ? 2 : L > 10 ? 1 + this.tick % 2 : L > 4 ? 1 + (this.tick % 3 === 0) : 1; if (!L && p.m && ++p.idle > 8) { p.m = 0; moved = true; }
+      if (!p.act) while (n < 12 && n <= L && p.q[n - 1] && p.q[n - 1][1] === 0) n++;                      // 가만히 있던 칸은 한꺼번에 넘긴다
       while (n-- > 0 && p.q.length) { if (p.tok < 1) { this.stats.capped++; break; } p.tok--; const [s, d, k] = p.q.shift(); p.seq = s; if (k > 0) this.eye(p, k); const A = SIM.act(p, d, p.c); if (A) this.war.swing(p, A); if (p.act === 2) p.safe = SIM.SAFE - p.at + 1; else if (p.safe > 0) p.safe--; p.idle = 0; moved = true; }   // 시간보다 빨리 움직이는 것은 막는다
     }
     this.war.step(); if (this.war.ev.length) moved = true; if (moved) this.quiet = 0; else this.quiet++; if (this.quiet < 6 || this.quiet % 15 === 0) this.snap();
   }
   all(f) { for (const p of [...this.players.values()]) if (!p.away) { p.send(f(p)); this.stats.sent++; } }
   // 위치는 자주, 이름과 직업은 바뀔 때만 보낸다
-  row(p) { return [p.id, p.x, p.y, p.f, p.m, p.act, p.at, p.co, p.aim, p.hp, p.dead > 0 ? p.dead : -p.inv]; }
-  own(p) { return [p.ct, p.cd, p.dd]; }
+  row(p) { return [p.id, p.x, p.y, p.f, p.m, p.act, p.at, p.co, p.aim, p.hp, p.dead > 0 ? p.dead : -p.inv, p.sk, p.mode, p.sh, p.fury > 0 ? 1 : 0, p.dst]; }
+  // 병사에게 걸린 상태를 숫자 하나로: 화상 1, 느려짐 2, 기절 4, 빙결 8, 표식 16, 도발 32
+  marks(e) { const t = this.tick, h = t < e.hold; return (e.burn ? 1 : 0) | (e.slow > t ? 2 : 0) | (h && !e.ice ? 4 : 0) | (h && e.ice ? 8 : 0) | (e.mark > t ? 16 : 0) | (e.taunt > t ? 32 : 0); }
+  own(p) { return [p.ct, p.cd, p.dd, p.g, p.fury, p.crit, p.load, p.am, p.cs]; }
   snap() {
-    const w = this.war, a = JSON.stringify([...this.players.values()].map(p => this.row(p))), e = JSON.stringify(w.foes.map(o => [o.id, Math.round(o.x * 4) / 4, Math.round(o.y * 4) / 4, o.f, o.st, o.t, o.hp, o.max])), v = JSON.stringify(w.ev); w.ev = [];
+    const w = this.war, a = JSON.stringify([...this.players.values()].map(p => this.row(p))), e = JSON.stringify(w.foes.map(o => [o.id, Math.round(o.x * 4) / 4, Math.round(o.y * 4) / 4, o.f, o.st, o.t, o.hp, o.max, this.marks(o)])), v = JSON.stringify(w.ev); w.ev = [];
     this.all(p => `{"t":"s","k":${this.tick},"a":${p.seq},"o":${JSON.stringify(this.own(p))},"w":${w.wave},"p":${a},"e":${e},"v":${v}}`);
   }
   who() { const s = JSON.stringify({ t: 'who', p: [...this.players.values()].map(p => [p.id, p.c, p.n, p.away ? 1 : 0]) }); this.all(() => s); }

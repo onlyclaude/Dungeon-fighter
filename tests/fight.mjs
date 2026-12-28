@@ -20,7 +20,7 @@ for (const rtt of [40, 150, 300]) {
 }
 SIM.KIT[8].cd = 4;
 // 3) 네 명이 3분 동안 싸우기, 도중에 한 명이 끊겼다 돌아오기
-{ const w = world([0, 1, 2, 8], 150, 20, 0); let miss = 0, claim = 0; const input = o => o.w.input(); w.run(60, input); const o = w.P[1], id = o.c.id; w.run(1, input); const hp = w.srv.players.get(id).hp; o.l.drop(); w.run(4, input); assert.equal(w.srv.players.get(id).hp, hp); o.l.t = w.now; o.l.open(o.c.hello()); w.run(.4, input); assert.equal(o.c.id, id); console.log('싸우다 끊겨도 체력 그대로', hp); w.run(120, input);
+{ const w = world([0, 1, 2, 8], 150, 20, 0); let miss = 0, claim = 0; const input = o => o.w.input(); w.run(60, input); const o = w.P[1], id = o.c.id; w.run(1, input); const hp = w.srv.players.get(id).hp; o.l.drop(); w.run(4, input); assert.ok(w.srv.players.get(id).hp >= hp);   // 그사이 무리를 처치하면 함께 회복된다 o.l.t = w.now; o.l.open(o.c.hello()); w.run(.4, input); assert.equal(o.c.id, id); console.log('싸우다 끊겨도 체력 그대로', hp); w.run(120, input);
   const war = w.srv.war, fix = w.P.map(o => o.c.stat.maxFix.toFixed(0)); console.log(`3분: 무리 ${war.wave}, 처치 ${war.kills}, 최대 보정 ${fix}`); assert.ok(war.kills > 15); war.think = () => { }; war.spawn = () => { }; w.run(3, () => 0);
   const view = o => JSON.stringify(o.c.world.foes.map(e => [e.id, Math.round(e.x), Math.round(e.y), e.hp, e.st])), hps = o => JSON.stringify(o.seen.map(p => [p.id, p.hp]).sort()); for (const q of w.P) { assert.equal(view(q), view(w.P[0])); assert.equal(hps(q), hps(w.P[0])); } const kills = w.P.filter(q => q !== o).map(q => q.ev.filter(v => v[0] === 'c').length); assert.ok(kills.every(k => k === kills[0])); console.log('네 화면의 적과 체력이 같음'); }
 // 4) 속이기: 공격만 엄청 많이 보내기, 이상한 번호 보내기

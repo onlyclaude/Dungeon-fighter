@@ -9,12 +9,20 @@ import { makeView } from './view.js';
 const $ = i => document.getElementById(i), V = makeView($('g')), touch = matchMedia('(hover:none)').matches;
 let mem = {}; try { mem = JSON.parse(localStorage.getItem('dot-dungeon') || '{}'); } catch { }
 const save = o => { Object.assign(mem, o); try { localStorage.setItem('dot-dungeon', JSON.stringify(mem)); } catch { } };
-let job = mem.c >= 0 && mem.c < 10 ? mem.c : 8, G = null;                 // G: 지금 하는 판 { link, g, code } 또는 연습 { srv, bots }
+const show = {}; let job = mem.c >= 0 && mem.c < 10 ? mem.c : 0, G = null;                 // G: 지금 하는 판 { link, g, code } 또는 연습 { srv, bots }
 
 /* ---------- 직업 고르기 ---------- */
 const card = (c, i) => `<button class="job" data-c="${i}" style="--k:${c.bg}"><canvas width="110" height="100"></canvas>${c.name}</button>`;
 $('jobs').innerHTML = $('pick').innerHTML = CLASSES.map(card).join('');
-const choose = c => { job = c; save({ c }); G?.g.setClass(c); $('cn').textContent = CLASSES[c].name; document.documentElement.style.setProperty('--c', CLASSES[c].bg); document.querySelectorAll('.job').forEach(b => b.setAttribute('aria-pressed', b.dataset.c == c)); };
+const choose = c => { job = c; save({ c }); G?.g.setClass(c); $('cn').textContent = CLASSES[c].name; document.documentElement.style.setProperty('--c', CLASSES[c].bg); document.querySelectorAll('.job').forEach(b => b.setAttribute('aria-pressed', b.dataset.c == c)); kit(c); };
+// 직업 설명과 스킬 버튼
+const SK = 'KLUIOQ', has = c => !!SIM.KIT[c].sk;
+function kit(c) {
+  const C = CLASSES[c], S = k => C.skills.find(s => s[0] === k), row = (k, s) => `<li><b>${k}</b><span>${s[1]}. ${s[3]}</span></li>`; for (const k in show) delete show[k];
+  $('about').innerHTML = `<p><b>${C.kind}</b> · ${C.weapon} · ${C.role}</p>` + (has(c) ? `<p>${C.gauge[0]}: ${C.gauge[1]}</p><ul>${row('J', S('J'))}${[...SK].map(k => row(k, S(k))).join('')}${row('스페이스', S('Space'))}</ul>` : '<p>지금은 기본 공격과 회피만 됩니다. 스킬은 뒤 단계에서 나옵니다.</p>');
+  const cell = (k, n, s) => `<span data-s="${s}"><b>${k}</b>${n}<i class="cool"></i><em class="left"></em></span>`; $('keys').innerHTML = cell('J', '공격', 'a') + (has(c) ? [...SK].map((k, i) => cell(k, S(k)[1], i + 1)).join('') : '') + cell('스페이스', '회피', 'd');
+  $('ps').innerHTML = has(c) ? [...SK].map((k, i) => `<button data-s="${i + 1}">${S(k)[1]}<i class="cool"></i><em class="left"></em></button>`).join('') : ''; $('gauge').hidden = !has(c); $('gauge').className = c === 1 ? 'pips' : ''; $('gauge').lastElementChild.innerHTML = c === 0 ? '<i></i><u></u>' : '';
+}
 for (const p of ['jobs', 'pick']) $(p).onclick = e => { const b = e.target.closest('button'); if (!b) return; choose(+b.dataset.c); if (e.detail) b.blur(); if (p === 'pick' && innerWidth < 640) $('bp').click(); };
 
 /* ---------- 들어가고 나가기 ---------- */
@@ -47,7 +55,7 @@ $('cut').onclick = e => { G.link.cut(3000); e.target.blur(); };
 const NET = [{ rtt: 0, jitter: 0 }, { rtt: 150, jitter: 12 }, { rtt: 300, jitter: 25 }, { rtt: 120, jitter: 60, stall: 1 }], cfg = { ...NET[1] };
 const press = (id, v) => [...$(id).children].forEach(b => b.setAttribute('aria-pressed', b.dataset.v == v));
 const seat = (srv, n, c) => { const l = new SlowLink(srv, cfg), g = new GameClient(l, n, c); l.open(g.hello()); return { l, g }; };
-const crew = n => { const B = G.bots; while (B.length > n) B.pop().l.close(); while (B.length < n) { const b = seat(G.srv, '동료 ' + (B.length + 1), [0, 3, 9][B.length] === job ? 4 : [0, 3, 9][B.length]); b.w = new Wanderer(b.g); B.push(b); } press('bots', n); };
+const crew = n => { const B = G.bots; while (B.length > n) B.pop().l.close(); while (B.length < n) { const b = seat(G.srv, '동료 ' + (B.length + 1), [0, 1, 2].filter(c => c !== job).concat(9, 3)[B.length]); b.w = new Wanderer(b.g); B.push(b); } press('bots', n); };
 $('solo').onclick = () => { const srv = new RoomServer(), me = seat(srv, nick(), job); G = { srv, link: me.l, g: me.g, bots: [], a: 0 }; press('rtt', NET.findIndex(n => n.rtt === cfg.rtt)); crew(3); start(); };
 $('rtt').onclick = e => { const b = e.target.closest('button'); if (!b) return; for (const k in cfg) delete cfg[k]; Object.assign(cfg, NET[b.dataset.v]); press('rtt', b.dataset.v); G.g.stat.fix = 0; b.blur(); };
 $('bots').onclick = e => { const b = e.target.closest('button'); if (b) { crew(+b.dataset.v); b.blur(); } };
@@ -56,37 +64,49 @@ const fold = (b, p, q, r) => $(b).onclick = e => { const o = $(p).hidden; $(p).h
 /* ---------- 조작 ---------- 한글 입력 상태에서도 되도록 글자 대신 키 위치를 본다 */
 const held = {}, K = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }, J = $('joy'); let joy = null;
 const hint = () => { if (!$('tip').off) { $('tip').off = 1; setTimeout(() => $('tip').style.opacity = 0, 1500); } }, end = () => { joy = null; J.style.display = 'none'; }, drop = () => { for (const k in held) delete held[k]; end(); hitKey = false; };
-let hitKey = false, roll = 0; const pressRoll = () => { roll = 7; hint(); };
-addEventListener('keydown', e => { if (!G || e.target.tagName === 'INPUT' && e.target.type === 'text' || e.ctrlKey || e.metaKey || e.altKey) return; if (e.code === 'KeyJ') { hitKey = true; e.preventDefault(); return; } if (e.code === 'Space' && !e.target.closest?.('#top, #msg')) { if (!e.repeat) pressRoll(); e.preventDefault(); return; } if (!K[e.code]) return; held[e.code] = 1; e.preventDefault(); hint(); }); addEventListener('keyup', e => { delete held[e.code]; if (e.code === 'KeyJ') hitKey = false; }); addEventListener('blur', drop); document.addEventListener('visibilitychange', drop);
+let hitKey = false, roll = 0, want = 0, wantT = 0; const pressSkill = s => { if (!has(job)) return; want = s; wantT = 9; hint(); }; const pressRoll = () => { roll = 7; hint(); };
+addEventListener('keydown', e => { if (!G || e.target.tagName === 'INPUT' && e.target.type === 'text' || e.ctrlKey || e.metaKey || e.altKey) return; if (e.code === 'KeyJ') { hitKey = true; e.preventDefault(); return; } if (e.code === 'Space' && !e.target.closest?.('#top, #msg')) { if (!e.repeat) pressRoll(); e.preventDefault(); return; } const si = SK.indexOf(e.code.slice(3)); if (e.code.startsWith('Key') && si >= 0) { if (!e.repeat) pressSkill(si + 1); e.preventDefault(); return; } if (!K[e.code]) return; held[e.code] = 1; e.preventDefault(); hint(); }); addEventListener('keyup', e => { delete held[e.code]; if (e.code === 'KeyJ') hitKey = false; }); addEventListener('blur', drop); document.addEventListener('visibilitychange', drop);
 $('g').addEventListener('pointerdown', e => { $('g').focus(); if (!G || e.pointerType === 'mouse' || joy) return; joy = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; try { $('g').setPointerCapture(e.pointerId); } catch { } J.style.display = 'block'; J.style.left = e.clientX + 'px'; J.style.top = e.clientY + 'px'; J.firstChild.style.transform = ''; });
 $('g').addEventListener('pointermove', e => { if (!joy || e.pointerId !== joy.id) return; const x = e.clientX - joy.x, y = e.clientY - joy.y, l = Math.hypot(x, y), m = Math.min(1, 46 / (l || 1)); J.firstChild.style.transform = `translate(${x * m}px,${y * m}px)`; joy.dx = l > 12 ? x : 0; joy.dy = l > 12 ? y : 0; hint(); });
 for (const t of ['pointerup', 'pointercancel']) $('g').addEventListener(t, e => { if (joy && e.pointerId === joy.id) end(); });
 // 폰 버튼: 공격은 누르고 있는 동안, 회피는 누를 때마다
-$('ba').onpointerdown = e => { e.preventDefault(); hitKey = true; $('ba').classList.add('on'); try { $('ba').setPointerCapture(e.pointerId); } catch { } }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) $('ba').addEventListener(t, () => { hitKey = false; $('ba').classList.remove('on'); }); $('bd').onpointerdown = e => { e.preventDefault(); pressRoll(); }; for (const b of ['ba', 'bd']) $(b).oncontextmenu = e => e.preventDefault();
+$('ba').onpointerdown = e => { e.preventDefault(); hitKey = true; $('ba').classList.add('on'); try { $('ba').setPointerCapture(e.pointerId); } catch { } }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) $('ba').addEventListener(t, () => { hitKey = false; $('ba').classList.remove('on'); }); $('bd').onpointerdown = e => { e.preventDefault(); pressRoll(); }; $('ps').onpointerdown = e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); pressSkill(+b.dataset.s); } }; for (const b of ['ba', 'bd', 'ps']) $(b).oncontextmenu = e => e.preventDefault();
 const dir = () => { if (joy) return SIM.dirOf(joy.dx, joy.dy); let x = 0, y = 0; for (const k in held) { x += K[k][0]; y += K[k][1]; } return SIM.dirOf(x, y); };
-$('tip').textContent = touch ? '화면을 누른 채 끌면 움직입니다. 바닥이 붉어지면 피하세요' : 'W A S D 이동, J 공격, 스페이스 회피. 바닥이 붉어지면 피하세요';
+$('tip').textContent = touch ? '화면을 누른 채 끌면 움직입니다. 바닥이 붉어지면 피하세요' : 'W A S D 이동, J 공격, K L U I O Q 스킬, 스페이스 회피';
 // 이번 칸의 입력: 방향, 공격, 회피, 자동 조준
-const input = () => { const g = G.g, d = dir(), a = hitKey, r = roll > 0; if (g.me?.act === 2) roll = 0; else if (roll > 0) roll--; return d || a || r ? SIM.pack(d, a, r, a ? g.aim(d) : 0) : 0; };
+const input = () => { const g = G.g, d = dir(), a = hitKey, r = roll > 0; if (g.me?.act === 2) roll = 0; else if (roll > 0) roll--; 
+  // 스킬은 0.3초 동안 기억했다가 쓸 수 있게 되는 순간 나간다
+  let s = 0; if (wantT > 0) { const M = g.me; wantT--; if (M && !(M.dead > 0) && M.act !== 3 && !M.cs[want - 1]) { s = want; wantT = 0; } } if (!(d || a || r || s)) return 0; const [ang, far] = a || s ? g.aim(d, s) : [0, 0]; return SIM.pack(d, a, r, ang, s, far); };
 // 체력, 회피 대기, 무리 번호
-const show = {}; function hud(L) {
+function hud(L) {
   const p = L[0], K = SIM.KIT[job], set = (k, v, f) => { if (show[k] !== v) { show[k] = v; f(v); } }; if (!p) return; const hp = Math.max(0, p.hp); set('hp', hp + '/' + K.hp, v => { const w = hp / K.hp * 100 + '%', e = $('life').children; e[0].style.width = e[1].style.width = w; e[2].textContent = v.replace('/', ' / '); });
-  set('cd', p.cd > 0 ? Math.round(p.cd / (K.cd * SIM.RATE) * 40) : 0, v => { for (const b of ['kd', 'bd']) $(b).lastElementChild.style.height = v * 2.5 + '%'; }); const W = G.g.world, n = W.foes.filter(e => e.st !== 4).length; set('w', W.wave ? n ? `무리 ${W.wave} · 남은 병사 ${n}` : `무리 ${W.wave} 처치. 체력이 조금 회복됩니다` : '곧 병사가 나타납니다', v => $('wave').textContent = v);
+  const cool = (key, sel, left, full, off) => { set(key, Math.round(left / full * 40), v => document.querySelectorAll(sel).forEach(b => b.querySelector('.cool').style.height = v * 2.5 + '%')); set(key + 't', left > 20 ? Math.ceil(left / SIM.RATE) : '', v => document.querySelectorAll(sel).forEach(b => { const e = b.querySelector('.left'); if (e) e.textContent = v; })); set(key + 'o', !!off, v => document.querySelectorAll(sel).forEach(b => b.classList.toggle('no', v))); };
+  cool('cd', '#keys [data-s=d], #bd', p.cd, K.cd * SIM.RATE); if (K.sk) { for (let i = 1; i < 6; i++) cool('s' + i, `#hud [data-s="${i}"], #ps [data-s="${i}"]`, p.cs[i - 1], K.sk[i].cd * SIM.RATE); cool('s6', '#hud [data-s="6"], #ps [data-s="6"]', 0, 1, job === 0 && p.g < SIM.RAGE);
+    const G1 = $('gauge'), txt = G1.firstElementChild, bar = G1.lastElementChild; if (job === 0) { set('g', p.fury > 0 ? 'f' + Math.ceil(p.fury / 6) : p.g, () => { bar.firstElementChild.style.width = (p.fury > 0 ? p.fury / SIM.FURY * 100 : p.g) + '%'; bar.style.setProperty('--g', p.fury > 0 ? '#ff3a1c' : p.g >= SIM.RAGE ? '#ff9a3c' : '#a8583a'); txt.textContent = p.fury > 0 ? '격노 중' : p.g >= SIM.RAGE ? '분노 (Q로 격노)' : '분노'; }); }
+    if (job === 1) set('g', [p.mode, p.am, Math.ceil(p.load / 10), p.crit].join(), () => { const n = K.mag[p.mode]; txt.textContent = (p.mode ? '라이플' : '쌍권총') + (p.load > 0 ? ' 장전 중' : p.crit ? ' · 다음 발 치명타' : ''); bar.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < p.am[p.mode] ? 'f' : ''}"></i>`).join(''); bar.style.setProperty('--g', p.crit ? '#ff9a3c' : '#7ff0e0'); });
+    if (job === 2) set('g', p.mode, v => { txt.textContent = '원소: ' + ['불', '얼음', '번개'][v] + ' (Q로 바꾸기)'; bar.innerHTML = '<i style="width:100%"></i>'; bar.style.setProperty('--g', ['#ff7a2c', '#7fd0ff', '#ffe14d'][v]); }); } const W = G.g.world, n = W.foes.filter(e => e.st !== 4).length; set('w', W.wave ? n ? `무리 ${W.wave} · 남은 병사 ${n}` : `무리 ${W.wave} 처치. 체력이 조금 회복됩니다` : '곧 병사가 나타납니다', v => $('wave').textContent = v);
   set('dead', p.dead > 0 ? Math.ceil(p.dead / SIM.RATE) : 0, v => { if (v) band(`쓰러졌습니다. ${v}초 뒤 일어납니다`); else if ($('band').textContent.startsWith('쓰러')) band(''); });
 }
+
+// 화면이 느리면(1초에 42번 미만이 4초 계속) 스스로 가벼운 화면으로 바꾼다. 직접 고르면 그대로 둔다
+let lag = 0; const lite = v => { V.lite = v; $('lite').checked = v; }; lite(!!mem.lite); $('lite').onchange = e => { lite(e.target.checked); save({ lite: e.target.checked, chose: 1 }); e.target.blur(); };
+const slow = f => { if (mem.chose || V.lite || document.hidden) return; lag = f < 42 ? lag + 1 : 0; if (lag >= 4) lite(true); };
 
 /* ---------- 화면 돌리기 ---------- */
 let last = 0, cA = 0, fps = 0, sent = 0, tS = 0; const tags = new Map(), IDLE = [{ id: 0, me: 1, x: SIM.ROOM.w / 2, y: 250, f: 1, m: 0, c: job, n: '' }];
 const label = (p, x, y) => { let s = tags.get(p.id); if (!s) { s = document.createElement('span'); $('names').append(s); tags.set(p.id, s); } const s1 = V.says.findLast?.(q => q.id === p.id), n = p.dead > 0 ? `${p.n} (${Math.ceil(p.dead / SIM.RATE)})` : p.away ? p.n + ' (연결 끊김)' : s1 && s1.s === '피함' ? '피함!' : p.n; if (s.textContent !== n) s.textContent = n; s.style.color = CLASSES[p.c].bg; s.style.transform = `translate(${x * V.px}px,${y * V.px}px) translate(-50%,-100%)`; };
 function loop(t) {
   requestAnimationFrame(loop); const ms = Math.min(250, t - (last || t)), dt = ms / 1000; last = t; if (!G) { IDLE[0].c = job; V.draw(IDLE, dt); for (const s of tags.values()) s.remove(); tags.clear(); return; }
-  const all = [{ l: G.link, g: G.g }, ...(G.bots || [])], now = performance.now(); for (const o of all) o.l.pump(now); if (G.srv) { G.a += ms; while (G.a >= SIM.STEP) { G.a -= SIM.STEP; G.srv.step(); } } cA += ms; while (cA >= SIM.STEP) { cA -= SIM.STEP; const A = G.g.step(input(), now), me = G.g.me; if (A) V.swing({ ...me, c: job, me: 1 }, me.co, G.g.world.foes); for (const b of G.bots || []) { b.g.view(now, 1, SIM.STEP / 1000); b.g.step(b.w.input(), now); } }
-  const L = G.g.view(now, cA / SIM.STEP, dt); V.draw(L, dt, $('srv').checked && G.g.srv, G.g.world); hud(L); const seen = new Set(); for (const [p, x, y] of V.spots) { seen.add(p.id); label(p, x, y); } for (const [i, s] of tags) if (!seen.has(i)) { s.remove(); tags.delete(i); }
-  fps++; if (t - tS > 1000) { const q = G.g.stat; if (G.srv) G.g.ping(now); $('who').innerHTML = G.code ? `방 코드 <b>${G.code}</b> · ${L.length}/4명` : '혼자 연습'; $('d1').textContent = (q.rtt / 1000).toFixed(2) + '초'; $('d2').textContent = q.fix + '번'; $('d5').textContent = q.back + '번'; $('d3').textContent = Math.max(0, q.sent - sent); $('d4').textContent = Math.round(fps * 1000 / (t - tS)); sent = q.sent; fps = 0; tS = t; }
+  const all = [{ l: G.link, g: G.g }, ...(G.bots || [])], now = performance.now(); for (const o of all) o.l.pump(now); if (G.srv) { G.a += ms; while (G.a >= SIM.STEP) { G.a -= SIM.STEP; G.srv.step(); } } cA += ms; while (cA >= SIM.STEP) { cA -= SIM.STEP; const A = G.g.step(input(), now), me = G.g.me; if (A) { const P1 = { ...me, id: G.g.id, c: job, me: 1 }; A.s ? V.cast(P1, A.s, A.i, G.g.world.foes) : V.swing(P1, me.co, G.g.world.foes); } for (const b of G.bots || []) { b.g.view(now, 1, SIM.STEP / 1000); b.g.step(b.w.input(), now); } }
+  const L = G.g.view(now, cA / SIM.STEP, dt); V.draw(L, dt, $('srv').checked && G.g.srv, G.g.world); hud(L); const seen = new Set(); for (const [p, x, y] of V.spots) { seen.add(p.id); label(p, x, y); }   // 폭발, 감전, 빙결 글자
+  for (const w of V.words) { let s = tags.get(w.id); if (!s) { s = document.createElement('span'); s.className = 'react'; s.textContent = w.s; s.style.color = w.c; $('names').append(s); tags.set(w.id, s); } s.style.transform = `translate(${w.sx * V.px}px,${w.sy * V.px}px) translate(-50%,-100%)`; s.style.opacity = Math.min(1, (0.9 - w.t) * 4); seen.add(w.id); }
+  fps++; if (t - tS > 1000) { const q = G.g.stat; if (G.srv) G.g.ping(now); $('who').innerHTML = G.code ? `방 코드 <b>${G.code}</b> · ${L.length}/4명` : '혼자 연습'; $('d1').textContent = (q.rtt / 1000).toFixed(2) + '초'; $('d2').textContent = q.fix + '번'; slow(Math.round(fps * 1000 / (t - tS))); $('d5').textContent = q.back + '번'; $('d3').textContent = Math.max(0, q.sent - sent); $('d4').textContent = Math.round(fps * 1000 / (t - tS)); sent = q.sent; fps = 0; tS = t; }
+  for (const [i, s] of tags) if (!seen.has(i)) { s.remove(); tags.delete(i); }
 }
 // 그림을 미리 만들어 두어 처음 움직일 때 멈칫하지 않게 한다
-const jobs = [...[0, 1, 2, 3].map(i => ['husk', 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => ['husk', 'walk', i]), ...[0, 1, 2].map(i => ['husk', 'atk', i])].concat(CLASSES.flatMap(c => [...[0, 1, 2].map(i => [c.id, 'atk', i]), ...[0, 1, 2, 3].map(i => [c.id, 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => [c.id, 'walk', i])])), total = jobs.length;
+const jobs = [...[0, 1, 2, 3].map(i => ['husk', 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => ['husk', 'walk', i]), ...[0, 1, 2].map(i => ['husk', 'atk', i])].concat(CLASSES.flatMap(c => [...(c.id === 'gunslinger' ? [['idle', 4], ['walk', 6], ['atk', 3]].flatMap(([s, n]) => Array.from({ length: n }, (_, i) => [c.id, s, i, 'rifle'])) : []), ...[0, 1, 2].map(i => [c.id, 'atk', i]), ...[0, 1, 2, 3].map(i => [c.id, 'idle', i]), ...[0, 1, 2, 3, 4, 5].map(i => [c.id, 'walk', i])])), total = jobs.length;
 function prep() {
-  const e = performance.now() + 24; while (jobs.length && performance.now() < e) SPR.frame(...jobs.shift(), ''); $('bar').style.width = (1 - jobs.length / total) * 100 + '%'; if (jobs.length) return requestAnimationFrame(prep);
+  const e = performance.now() + 24; while (jobs.length && performance.now() < e) { const [a, b, i, w] = jobs.shift(); SPR.frame(a, b, i, w || ''); } $('bar').style.width = (1 - jobs.length / total) * 100 + '%'; if (jobs.length) return requestAnimationFrame(prep);
   document.querySelectorAll('.job').forEach(b => b.firstChild.getContext('2d').drawImage(SPR.frame(CLASSES[b.dataset.c].id, 'idle', 0, ''), 34, 28, 110, 100, 0, 0, 110, 100));
   $('load').remove(); $('nick').value = mem.n || ''; const h = location.hash.slice(1); home(/^\d{4}$/.test(h) ? '초대받은 방입니다. 직업과 이름을 정하고 들어가기를 누르세요.' : ''); if (/^\d{4}$/.test(h)) { $('code').value = h; $('join').className = 'main'; $('make').className = ''; } choose(job); requestAnimationFrame(loop); const s = seatOf(); if (s && (!h || h === s.code)) enter(s.code, false, s.key);
 }
