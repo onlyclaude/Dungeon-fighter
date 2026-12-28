@@ -30,7 +30,8 @@ export default {
   },
 };
 
-const HOLD = 60000, SILENT = 20000, FLOOD = 120;          // 빈 방 유지 시간, 응답 없는 사람을 내보내는 시간, 1초에 받을 최대 메시지
+// 빈 방 유지, 조용한 연결을 끊긴 것으로 보는 시간, 들어온다는 말이 없을 때 끊는 시간, 1초에 받을 최대 메시지
+const HOLD = 90000, SILENT = 7000, GREET = 5000, FLOOD = 120;
 export class Room {
   constructor() { this.game = new RoomServer(); this.keep = 0; this.timer = null; this.socks = new Map(); }
   alive() { return this.socks.size > 0 || Date.now() < this.keep; }
@@ -38,21 +39,28 @@ export class Room {
     const url = new URL(req.url);
     if (url.pathname === '/claim') { if (this.alive()) return new Response('taken', { status: 409 }); this.game = new RoomServer(); this.keep = Date.now() + HOLD; return new Response('ok'); }
     const [client, ws] = Object.values(new WebSocketPair()); ws.accept();
-    const reply = new Response(null, { status: 101, webSocket: client });
-    if (!this.alive() && url.searchParams.get('new') !== '1') { ws.send('{"t":"none"}'); ws.close(1000, 'none'); return reply; }
-    const send = s => { try { ws.send(s); } catch { this.drop(id); } }, id = this.game.join(send);
-    if (!id) { ws.close(1000, 'full'); return reply; }
-    const s = { ws, seen: Date.now(), sec: 0, n: 0 }; this.socks.set(id, s);
+    const s = { ws, id: 0, seen: Date.now(), sec: 0, n: 0 }, fresh = url.searchParams.get('new') === '1', late = setTimeout(() => { if (!s.id) this.shut(s, 1000, 'greet'); }, GREET);
     ws.addEventListener('message', e => {
-      const now = Date.now(), sec = now / 1000 | 0; if (sec !== s.sec) { s.sec = sec; s.n = 0; } if (++s.n > FLOOD) return this.drop(id);
-      s.seen = now; if (typeof e.data === 'string') this.game.receive(id, e.data);
+      if (typeof e.data !== 'string') return; const now = Date.now(), sec = now / 1000 | 0; if (sec !== s.sec) { s.sec = sec; s.n = 0; } if (++s.n > FLOOD) return this.drop(s, true); s.seen = now;
+      if (s.id) return e.data === '{"t":"bye"}' ? this.drop(s, true) : this.game.receive(s.id, e.data); if (s.over) return;
+      let hello; try { hello = JSON.parse(e.data); } catch { } if (hello?.t !== 'join' || e.data.length > 400) return this.shut(s, 1000, 'greet'); clearTimeout(late); this.enter(s, hello, fresh);
     });
-    ws.addEventListener('close', () => this.drop(id)); ws.addEventListener('error', () => this.drop(id)); this.run(); return reply;
+    ws.addEventListener('close', () => this.drop(s)); ws.addEventListener('error', () => this.drop(s)); return new Response(null, { status: 101, webSocket: client });
   }
-  drop(id) { const s = this.socks.get(id); if (!s) return; this.socks.delete(id); this.game.leave(id); try { s.ws.close(1000, 'bye'); } catch { } if (!this.socks.size) { this.keep = Date.now() + HOLD; clearInterval(this.timer); this.timer = null; } }
+  enter(s, hello, fresh) {
+    if (!this.alive()) { if (!fresh && !hello.key) { s.ws.send('{"t":"none"}'); return this.shut(s, 1000, 'none'); } this.game = new RoomServer(); }
+    const id = this.game.join(t => { try { s.ws.send(t); } catch { this.drop(s); } }, hello); if (!id) return this.shut(s, 1000, 'full');
+    const old = this.socks.get(id); s.id = id; this.socks.set(id, s); if (old) this.shut(old, 4001, 'moved'); this.run();   // 같은 사람이 다시 들어오면 옛 연결을 닫는다
+  }
+  shut(s, code, why) { s.over = true; try { s.ws.close(code, why); } catch { } }
+  // gone: 스스로 나간 경우. 아니면 캐릭터를 남겨 두고 돌아오기를 기다린다
+  drop(s, gone) {
+    if (s.over) return; this.shut(s, 1000, 'bye'); if (!s.id || this.socks.get(s.id) !== s) return; this.socks.delete(s.id); if (gone) this.game.leave(s.id); else this.game.lost(s.id);
+    if (!this.socks.size) { this.keep = Date.now() + HOLD; clearInterval(this.timer); this.timer = null; }
+  }
   // 사람이 있을 때만 돈다. 아무도 없으면 멈춰서 무료 사용량을 아낀다
   run() {
     if (this.timer) return; let last = Date.now(), acc = 0;
-    this.timer = setInterval(() => { const now = Date.now(); acc += Math.min(250, now - last); last = now; while (acc >= SIM.STEP) { acc -= SIM.STEP; this.game.step(); } for (const [id, s] of this.socks) if (now - s.seen > SILENT) this.drop(id); }, SIM.STEP);
+    this.timer = setInterval(() => { const now = Date.now(); acc += Math.min(250, now - last); last = now; while (acc >= SIM.STEP) { acc -= SIM.STEP; this.game.step(); } for (const s of [...this.socks.values()]) if (now - s.seen > SILENT) this.drop(s); }, SIM.STEP);
   }
 }

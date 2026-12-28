@@ -1,50 +1,90 @@
 // 기기 쪽 연결. 내 캐릭터는 누르는 즉시 움직이고(예측), 서버 답이 오면 맞춰 본다(보정).
 // 다른 사람은 아주 조금 늦게 보여 주는 대신 두 위치 사이를 이어 부드럽게 그린다(보간).
 import { SIM } from './sim.js';
+const lim = (v, a, b) => Math.max(a, Math.min(b, v));
 export class GameClient {
-  constructor(link, name, cls) { this.link = link; this.name = name; this.cls = cls; this.id = 0; this.me = null; this.prev = null; this.seq = 0; this.pend = []; this.out = []; this.snaps = []; this.off = null; this.jit = 0; this.err = [0, 0]; this.srv = null; this.last = 0; this.stat = { fix: 0, maxFix: 0, sent: 0, rtt: 0 }; link.onmessage = (s, now) => this.recv(JSON.parse(s), now); }
+  constructor(link, name, cls) { this.link = link; this.name = name; this.cls = cls; this.id = 0; this.key = null; this.me = null; this.prev = null; this.seq = 0; this.who = new Map(); this.peers = new Map(); this.err = [0, 0]; this.stat = { fix: 0, maxFix: 0, sent: 0, rtt: 0, back: 0 }; this.fresh(); link.onmessage = (s, now) => this.recv(JSON.parse(s), now); }
+  fresh() { this.pend = []; this.out = []; this.snaps = []; this.off = null; this.jit = 0; this.play = null; this.last = 0; this.srv = null; }
+  hello() { return { t: 'join', key: this.key, n: this.name, c: this.cls }; }
   send(o) { this.stat.sent++; this.link.send(JSON.stringify(o)); }
-  setClass(c) { this.cls = c; if (this.id) this.send({ t: 'me', c, n: this.name }); }
+  setClass(c) { this.cls = c; if (this.id) this.send({ t: 'me', c }); }
   recv(m, now) {
-    if (m.t === 'hi') { this.id = m.id; this.me = { x: m.x, y: m.y, f: 1, m: 0 }; this.prev = { ...this.me }; this.setClass(this.cls); }
-    if (m.t === 'pong') this.stat.rtt = now - m.a; if (m.t !== 's') return;
-    const T = m.k * SIM.STEP, d = now - T; if (this.off === null) this.off = d; this.jit += (Math.abs(d - this.off) - this.jit) * .06; this.off += (d - this.off) * (d < this.off ? .2 : .02);
-    const L = this.snaps, S = { T, p: new Map(m.p.map(a => [a[0], { x: a[1], y: a[2], f: a[3], m: a[4], c: a[5], n: a[6] }])) }; if (L.length && T - L[L.length - 1].T > 150) L.push({ T: T - SIM.STEP * 2, p: L[L.length - 1].p }); L.push(S); while (L.length > 60) L.shift();
+    this.heard = now;
+    if (m.t === 'hi') { // 처음이든 다시든, 서버가 기억하는 위치에서 시작한다
+      const old = this.me; this.fresh(); this.id = m.id; this.key = m.key; this.ver = m.v; this.seq = m.s; this.me = { x: m.x, y: m.y, f: m.f, m: 0 }; this.prev = { ...this.me }; if (m.back) this.stat.back++;
+      this.err = [0, 0]; if (old && Math.hypot(old.x - m.x, old.y - m.y) < 300) this.err = [old.x - m.x, old.y - m.y];
+    }
+    if (m.t === 'who') this.who = new Map(m.p.map(([id, c, n, a]) => [id, { c, n, away: a }])); if (m.t === 'pong') this.stat.rtt = now - m.a; if (m.t !== 's') return;
+    const T = m.k * SIM.STEP, d = now - T; if (this.off === null) this.off = d; this.jit += (Math.min(70, Math.abs(d - this.off)) - this.jit) * .05; this.off += (d - this.off) * (d < this.off ? .2 : .01);
+    const L = this.snaps, S = { T, p: new Map(m.p.map(a => [a[0], { x: a[1], y: a[2], f: a[3], m: a[4] }])) }; if (L.length && T - L[L.length - 1].T > 150) L.push({ T: T - SIM.STEP * 2, p: L[L.length - 1].p }); L.push(S); while (L.length > 90) L.shift();
     const s = S.p.get(this.id); if (!s || !this.me) return; this.srv = s; while (this.pend.length && this.pend[0][0] <= m.a) this.pend.shift();
     const r = { x: s.x, y: s.y, f: s.f }; for (const [, q] of this.pend) SIM.move(r, q); const ex = this.me.x - r.x, ey = this.me.y - r.y, e = Math.hypot(ex, ey);
     if (e > .02) { this.stat.fix++; this.stat.maxFix = Math.max(this.stat.maxFix, e); this.me.x = r.x; this.me.y = r.y; this.prev.x -= ex; this.prev.y -= ey; if (e < 160) { this.err[0] += ex; this.err[1] += ey; } }
   }
   // 1초에 30번: 방향을 적용한다. 방향이 바뀌면 바로 보내고, 그대로면 두 칸씩 묶어 보낸다
   step(dir, now) {
-    if (!this.me) return; this.prev = { ...this.me }; if (dir || this.last) { const n = ++this.seq; this.me.m = SIM.move(this.me, dir) ? 1 : 0; this.pend.push([n, dir]); this.out.push(dir); if (this.pend.length > 240) this.pend.shift(); }
+    if (!this.me) return; if (this.link.dead || now - this.heard > 900) dir = 0;                       // 서버 소식이 없으면 멈춰서, 나중에 크게 밀려나지 않게 한다
+    this.prev = { ...this.me }; if (dir || this.last) { const n = ++this.seq; this.me.m = SIM.move(this.me, dir) ? 1 : 0; this.pend.push([n, dir]); this.out.push(dir); }
     if (this.out.length >= 2 || (this.out.length && dir !== this.last)) { this.send({ t: 'in', s: this.seq - this.out.length + 1, d: this.out }); this.out = []; } this.last = dir;
   }
   // 살아 있다는 신호. 왕복 시간도 함께 잰다
   ping(now) { this.send({ t: 'ping', a: now }); }
-  lag() { return Math.min(320, 42 + this.jit * 3.2); }
+  lag() { return 42 + this.jit * 3.2; }
+  // 다른 사람을 그릴 시각. 소식이 늦으면 멈췄다가 조금 빠르게 재생해 따라잡는다. 그래서 순간 이동하지 않는다
+  clock(now, dt) {
+    const L = this.snaps, want = now - this.off - this.lag(), end = L[L.length - 1]; if (this.play === null || Math.abs(want - this.play) > 1500) this.play = want;
+    this.play += dt * 1000 * (1 + lim((want - this.play) / 400, -.25, .35)); let busy = false; for (const [id, p] of end.p) if (id !== this.id && p.m) busy = true; if (busy) this.play = Math.min(this.play, end.T + 90); return this.play;
+  }
   // alpha: 다음 계산까지 지난 비율, dt: 지난 화면부터 흐른 초
   view(now, alpha, dt) {
     const out = []; if (!this.me) return out; const k = Math.exp(-dt * 11); this.err[0] *= k; this.err[1] *= k;
     out.push({ id: this.id, me: 1, x: this.prev.x + (this.me.x - this.prev.x) * alpha + this.err[0], y: this.prev.y + (this.me.y - this.prev.y) * alpha + this.err[1], f: this.me.f, m: this.me.m, c: this.cls, n: this.name });
-    const L = this.snaps; if (!L.length) return out; this.lagS = this.lagS === undefined ? this.lag() : this.lagS + (this.lag() - this.lagS) * Math.min(1, dt * 1.5); const T = now - this.off - this.lagS; let i = L.length - 1; while (i > 0 && L[i].T > T) i--; const A = L[i], B = L[i + 1] || A, t = B === A ? 0 : Math.max(0, Math.min(1, (T - A.T) / (B.T - A.T)));
-    for (const [id, b] of B.p) { if (id === this.id) continue; const a = A.p.get(id) || b; out.push({ id, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, f: b.f, m: a.m && b.m || (Math.hypot(a.x - b.x, a.y - b.y) > .5 ? 1 : 0), c: b.c, n: b.n }); } return out;
+    const L = this.snaps; if (!L.length) return out; const T = this.clock(now, dt); let i = L.length - 1; while (i > 0 && L[i].T > T) i--; const A = L[i], B = L[i + 1], over = B ? 0 : lim((T - A.T) / SIM.STEP, 0, 3);
+    for (const [id, b] of (B || A).p) {
+      if (id === this.id) continue; const a = A.p.get(id) || b, t = B ? lim((T - A.T) / (B.T - A.T), 0, 1) : 0; let x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; const m = b.m || Math.hypot(a.x - b.x, a.y - b.y) > .5 ? 1 : 0;
+      if (over && a.m && i > 0) { const z = L[i - 1].p.get(id); if (z) { const nx = x + (a.x - z.x) * over, ny = y + (a.y - z.y) * over; if (Math.hypot(a.x - z.x, a.y - z.y) < 12 && !SIM.hitAt(nx, ny)) { x = nx; y = ny; } } }
+      // 보이는 위치는 걷는 속도의 두 배보다 빨리 움직이지 않는다. 어긋나도 순간 이동 대신 빠르게 뛰어서 맞춘다
+      let q = this.peers.get(id); if (!q) this.peers.set(id, q = { x, y }); const jx = x - q.x, jy = y - q.y, j = Math.hypot(jx, jy * 1.47), g = j > 300 ? 1 : Math.min(1, 150 * 2 * dt / (j || 1)); q.x += jx * g; q.y += jy * g;
+      const w = this.who.get(id) || { c: 0, n: '' }; out.push({ id, x: q.x, y: q.y, f: b.f, m: w.away ? 0 : m || j * (1 - g) > 1 ? 1 : 0, c: w.c, n: w.n, away: w.away });
+    }
+    for (const id of this.peers.keys()) if (!(B || A).p.has(id)) this.peers.delete(id); return out;
   }
 }
-// 인터넷 연결. 받은 시각을 함께 적어 두었다가 화면을 그리기 직전에 처리한다.
+// 인터넷 연결. 끊기면 60초 동안 스스로 다시 잇는다. 받은 시각을 적어 두었다가 화면을 그리기 직전에 처리한다.
 export class NetLink {
-  constructor(url, { onopen, onend }) { this.box = []; this.open = false; const w = this.ws = new WebSocket(url), end = why => { if (this.done) return; this.done = 1; clearTimeout(this.tm); try { w.close(); } catch { } onend(why, this.open); }; this.end = end; this.tm = setTimeout(() => end('slow'), 9000);
-    w.onmessage = e => { const m = String(e.data); if (!this.open) { const t = JSON.parse(m).t; if (t === 'full' || t === 'none') return end(t); this.open = true; clearTimeout(this.tm); onopen(); } this.box.push([m, performance.now()]); }; w.onerror = () => end('fail'); w.onclose = () => end('lost'); }
-  send(s) { if (this.ws.readyState === 1) this.ws.send(s); }
-  close() { this.end('left'); }
+  constructor(url, fresh, on) { this.url = url; this.mk = fresh ? '?new=1' : ''; this.on = on; this.box = []; this.state = 'join'; this.ever = false; this.tries = 0; this.since = 0; queueMicrotask(() => this.dial()); }
+  dial() {
+    if (this.state === 'end') return; clearTimeout(this.rt); const w = this.ws = new WebSocket(this.url + this.mk); let first = true; this.tm = setTimeout(() => this.fail(w, 'slow'), 7000);
+    w.onopen = () => w.send(JSON.stringify(this.hello())); w.onerror = () => this.fail(w, 'fail'); w.onclose = e => e.code === 4001 ? w === this.ws && this.stop('moved') : this.fail(w, 'fail');
+    w.onmessage = e => { if (w !== this.ws) return; const s = String(e.data); this.heard = performance.now(); if (first) { first = false; const t = JSON.parse(s).t; if (t !== 'hi') return this.stop(t); clearTimeout(this.tm); this.ever = true; this.tries = 0; this.since = 0; this.mk = ''; this.box = []; this.set('on'); } this.box.push([s, performance.now()]); };
+  }
+  get dead() { return this.state !== 'on'; }
+  set(s, why) { this.state = s; this.on(s, why); }
+  hang(w) { clearTimeout(this.tm); w.onopen = w.onmessage = w.onerror = w.onclose = null; try { w.close(); } catch { } if (this.ws === w) this.ws = null; }
+  fail(w, why) {
+    if (w !== this.ws || this.state === 'end') return; this.hang(w); if (!this.ever) return this.stop(why); const now = performance.now(); this.since ||= now; if (now - this.since > 60000) return this.stop('lost');
+    if (this.state !== 'retry') this.set('retry'); this.rt = setTimeout(() => this.dial(), [100, 500, 1000, 2000, 3000][Math.min(this.tries++, 4)]);
+  }
+  stop(why) { if (this.state === 'end') return; clearTimeout(this.rt); if (this.ws) this.hang(this.ws); this.set('end', why); }
+  // 1초마다 부른다: 4초 동안 조용하면 끊긴 것으로 본다
+  check() { if (this.state === 'on' && performance.now() - this.heard > 4000 && this.ws) this.fail(this.ws, 'quiet'); }
+  wake() { if (this.state === 'retry' && !this.ws) { this.tries = 0; this.dial(); } else this.check(); }
+  // 시험용: 정한 시간만큼 일부러 끊는다
+  cut(ms) { if (this.state !== 'on') return; this.hang(this.ws); this.since = performance.now(); this.set('retry'); this.rt = setTimeout(() => this.dial(), ms); }
+  send(s) { if (this.state === 'on' && this.ws?.readyState === 1) this.ws.send(s); }
+  close() { this.send('{"t":"bye"}'); this.stop('left'); }
   pump() { const L = this.box; this.box = []; for (const [m, t] of L) this.onmessage(m, t); }
 }
-// 연습용 연결: 메시지를 순서대로, 정한 시간만큼 늦춰 전달한다. 혼자 연습할 때 쓴다.
+// 연습용 연결: 메시지를 순서대로, 정한 시간만큼 늦춰 전달한다. 혼자 연습할 때와 자동 시험에 쓴다.
 export class SlowLink {
-  constructor(server, cfg) { this.cfg = cfg; this.up = []; this.down = []; this.server = server; this.lastU = this.lastD = 0; this.t = 0; }
-  open() { this.sid = this.server.join(s => { this.lastD = Math.max(this.lastD, this.t + this.wait()); this.down.push([this.lastD, s]); }); }
-  close() { this.server.leave(this.sid); }
+  constructor(server, cfg) { this.cfg = cfg; this.server = server; this.t = 0; this.wipe(); }
+  wipe() { this.up = []; this.down = []; this.lastU = this.lastD = this.t; }
+  open(hello) { this.wipe(); const down = this.down; this.on = true; this.sid = this.server.join(s => { this.lastD = Math.max(this.lastD, this.t + this.wait()); down.push([this.lastD, s]); }, hello); }
+  get dead() { return !this.on; }
+  drop() { this.on = false; this.wipe(); this.server.lost(this.sid); }
+  close() { this.on = false; this.server.leave(this.sid); }
   wait() { const c = this.cfg; return c.rtt / 2 + Math.random() * c.jitter + (c.stall && this.t % 4000 < 350 ? 350 - this.t % 4000 : 0); }
-  send(s) { this.lastU = Math.max(this.lastU, this.t + this.wait()); this.up.push([this.lastU, s]); }
+  send(s) { if (!this.on) return; this.lastU = Math.max(this.lastU, this.t + this.wait()); this.up.push([this.lastU, s]); }
   pump(now) { this.t = now; while (this.up.length && this.up[0][0] <= now) this.server.receive(this.sid, this.up.shift()[1]); while (this.down.length && this.down[0][0] <= now) this.onmessage(this.down.shift()[1], now); }
 }
 // 시험용 동료: 사람과 똑같은 연결로 들어와 방 안을 돌아다닌다

@@ -17,5 +17,5 @@ export const SIM = (() => {
     if (!hitAt(x, p.y)) p.x = x; if (!hitAt(p.x, y)) p.y = y; if (Math.abs(v[0]) > .5) p.f = v[0] > 0 ? 1 : -1; return true;
   }
   const dirOf = (dx, dy) => !dx && !dy ? 0 : (Math.round(Math.atan2(dy, dx) / (Math.PI / 8)) + 16) % 16 + 1;
-  return { RATE, STEP, ROOM, move, dirOf, hitAt, Q };
+  return { VER: 3, RATE, STEP, ROOM, move, dirOf, hitAt, Q };
 })();

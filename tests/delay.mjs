@@ -4,7 +4,7 @@ import { SIM } from '../public/sim.js';
 import { RoomServer } from '../public/server.js';
 import { GameClient, SlowLink } from '../public/client.js';
 export function delay(rtt, jitter) {
-  const srv = new RoomServer(), mk = i => { const l = new SlowLink(srv, { rtt, jitter }), c = new GameClient(l, 'p' + i, i); l.open(); return { l, c }; }, A = mk(0), B = mk(1), out = [], gaps = [], dt = 1000 / 60; let now = 0, s = 0, c = Math.random() * 30, dir = 0, at = 0, x0 = 0, prev = null, uneven = 0, n = 0, sent = 0;
+  const srv = new RoomServer(), mk = i => { const l = new SlowLink(srv, { rtt, jitter }), c = new GameClient(l, 'p' + i, i); l.open(c.hello()); return { l, c }; }, A = mk(0), B = mk(1), out = [], gaps = [], dt = 1000 / 60; let now = 0, s = 0, c = Math.random() * 30, dir = 0, at = 0, x0 = 0, prev = null, uneven = 0, n = 0, sent = 0;
   for (let f = 0; f < 60 * 90; f++) {
     now += dt; s += dt; c += dt; const k = f % 120; if (f > 300) { if (k === 0) { dir = f % 240 ? 9 : 1; at = now; x0 = null; sent = A.c.stat.sent; } if (k === 50) dir = 0; }
     while (s >= SIM.STEP) { s -= SIM.STEP; srv.step(); } while (c >= SIM.STEP) { c -= SIM.STEP; A.c.step(dir, now); B.c.step(0, now); } A.l.pump(now); B.l.pump(now); A.c.view(now, 0, dt / 1000);
