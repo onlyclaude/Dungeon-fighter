@@ -20,15 +20,17 @@ async function account(req, env, op) {
   if (req.method !== 'POST') return json({ error: 'method' }, 405); const from = req.headers.get('origin'); if (!from || new URL(from).host !== new URL(req.url).host) return json({ error: 'origin' }, 403);
   let b; try { const t = await req.text(); if (t.length > 1000) throw 0; b = JSON.parse(t); if (!b || typeof b !== 'object') throw 0; } catch { return json({ error: 'body' }, 400); }
   const id = String(b.id ?? '').trim().toLowerCase(), pw = String(b.pw ?? ''), keep = !!b.keep, name = clean(b.name), slot = b.slot | 0, my = badge(req), out = (i, r) => { const { token, keep: k, ...rest } = r; return json(rest, 200, token ? cookie(i, token, k) : r.error === 'login' ? cookie() : {}); };
+  // 기록판은 손님도 볼 수 있다. 누구의 기록인지는 별명으로만 알려 준다
+  if (op === 'board') return json(await ask(env, 'board', 'top', { uid: my ? (await ask(env, 'u:' + my.id, 'uid', { token: my.token })).uid : undefined }));
   if (Object.hasOwn(LIMIT, op)) {
     if (!ID.test(id)) return json({ error: 'id' }); if (!PIN.test(pw)) return json({ error: 'pin' }); if (op !== 'login' && weak(pw, id)) return json({ error: 'weak' }); if (op === 'signup' && !name) return json({ error: 'name' });
     const g = await ask(env, 'ip:' + (req.headers.get('cf-connecting-ip') || 'local'), 'gate', { kind: op, max: LIMIT[op][0], span: LIMIT[op][1] }); if (!g.ok) return json({ error: 'busy', wait: g.wait });
     return out(id, await ask(env, 'u:' + id, op, { id, pw, name, keep, code: String(b.code ?? '').slice(0, 40) }));
   }
-  if (!['me', 'logout', 'rename', 'repin', 'create', 'erase', 'advance', 'remove'].includes(op)) return json({ error: 'not found' }, 404); if (!my) return json({ error: 'login' });
+  if (!['me', 'logout', 'rename', 'repin', 'create', 'erase', 'advance', 'remove', 'show'].includes(op)) return json({ error: 'not found' }, 404); if (!my) return json({ error: 'login' });
   if (op === 'rename' && !name) return json({ error: 'name' }); if (op === 'repin' || op === 'remove') { if (!PIN.test(pw) || op === 'repin' && !PIN.test(String(b.old ?? ''))) return json({ error: 'pin' }); if (op === 'repin' && weak(pw, my.id)) return json({ error: 'weak' }); }
   if (op === 'create' && !(b.c >= SIM.YOUNG && b.c < SIM.KIT.length && Number.isInteger(b.c)) || ['create', 'erase', 'advance'].includes(op) && !(slot >= 0 && slot < 4)) return json({ error: 'slot' });
-  const r = await ask(env, 'u:' + my.id, op, { token: my.token, pw, old: String(b.old ?? ''), name, keep, slot, c: b.c, to: b.to, cid: String(b.cid ?? '') }); if (r.ok && (op === 'logout' || op === 'remove')) return json({ ok: 1 }, 200, cookie()); return out(my.id, r);
+  const r = await ask(env, 'u:' + my.id, op, { token: my.token, pw, old: String(b.old ?? ''), name, keep, slot, c: b.c, to: b.to, on: b.on === true, cid: String(b.cid ?? '') }); if (r.ok && (op === 'logout' || op === 'remove')) return json({ ok: 1 }, 200, cookie()); return out(my.id, r);
 }
 
 export default {
@@ -63,12 +65,15 @@ export default {
 const HOLD = 90000, SILENT = 7000, GREET = 5000, FLOOD = 120;
 export class Room {
   constructor(ctx, env) { this.env = env; this.game = this.open(); this.keep = 0; this.timer = null; this.socks = new Map(); }
-  open() { const g = new RoomServer(undefined, this.town, true); g.won = w => this.won(w); return g; }
-  // 던전을 깨면 저장한다. 끊긴 사람도 함께. 실패하면 간격을 늘려 가며 다시 보낸다
-  won(w) {
-    const run = crypto.randomUUID(), all = [...this.game.players.values()]; for (const p of all) if (p.uid && this.env?.USERS) {
-      const b = { cid: p.cid, run, s: w.took, n: all.length, k: w.kills, trial: w.map.zone === 'trial' }, tell = (ok, ticket) => { try { this.socks.get(p.id)?.ws.send(JSON.stringify({ t: 'saved', ok, ticket })); } catch { } }; const go = async n => { try { const r = await ask(this.env, 'u:' + p.acct, 'gain', b); tell(r.ok ? 1 : 0, r.ticket); } catch { if (n < 6) setTimeout(() => go(n + 1), 1000 * 2 ** n); else tell(0); } }; go(0);
+  open() { const g = new RoomServer(undefined, this.town, true); g.paid = (w, xp, gold) => this.paid(w, xp, gold); return g; }
+  // 방을 깰 때마다 받은 몫을 저장한다. 끊긴 사람도 함께. 실패하면 간격을 늘려 가며 다시 보낸다. 마지막 방이면 기록도 함께 보낸다
+  paid(w, xp, gold) {
+    if (!this.env?.USERS) return; const all = [...this.game.players.values()], end = w.open === 2, trial = w.map.zone === 'trial', run = `${w.run}.${w.at}`;
+    for (const p of all) if (p.uid) {
+      const b = { cid: p.cid, run, xp, gold, ...(end ? { s: w.took, n: all.length, k: w.kills, trial } : {}) }, tell = (ok, ticket) => { if (end) try { this.socks.get(p.id)?.ws.send(JSON.stringify({ t: 'saved', ok, ticket })); } catch { } }; const go = async n => { try { const r = await ask(this.env, 'u:' + p.acct, 'gain', b); tell(r.ok ? 1 : 0, r.ticket); } catch { if (n < 6) setTimeout(() => go(n + 1), 1000 * 2 ** n); else tell(0); } }; go(0);
     }
+    // 기록판: 로그인한 사람이 한 명이라도 있는 팀만
+    if (end && !trial && all.some(p => p.uid)) { const b = { s: w.took, p: all.map(p => ({ u: p.uid || null, c: p.c, lv: p.lv, n: p.uid && p.show ? p.n : null })) }, go = async n => { try { await ask(this.env, 'board', 'post', b); } catch { if (n < 4) setTimeout(() => go(n + 1), 1000 * 2 ** n); } }; go(0); }
   }
   alive() { return this.socks.size > 0 || Date.now() < this.keep; }
   async fetch(req) {

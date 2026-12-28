@@ -3,9 +3,9 @@
 import { SIM } from './sim.js';
 const lim = (v, a, b) => Math.max(a, Math.min(b, v));
 export class GameClient {
-  constructor(link, name, cls) { this.link = link; this.name = name; this.cls = cls; this.id = 0; this.key = null; this.me = null; this.prev = null; this.seq = 0; this.who = new Map(); this.peers = new Map(); this.err = [0, 0]; this.stat = { fix: 0, maxFix: 0, sent: 0, rtt: 0, back: 0 }; this.fresh(); link.onmessage = (s, now) => this.recv(JSON.parse(s), now); }
+  constructor(link, name, cls) { this.link = link; this.name = name; this.cls = cls; this.id = 0; this.key = null; this.lv = 1; this.purse = null; this.me = null; this.prev = null; this.seq = 0; this.who = new Map(); this.peers = new Map(); this.err = [0, 0]; this.stat = { fix: 0, maxFix: 0, sent: 0, rtt: 0, back: 0 }; this.fresh(); link.onmessage = (s, now) => this.recv(JSON.parse(s), now); }
   fresh() { this.pend = []; this.out = []; this.snaps = []; this.off = null; this.jit = 0; this.play = null; this.last = 0; this.told = 0; this.srv = null; this.now = []; this.saved = null; this.world = { foes: [], ev: [], zones: [], pals: [], k: 0, stage: null }; this.end = null; }
-  hello() { return { t: 'join', key: this.key, n: this.name, c: this.cls }; }
+  hello() { return { t: 'join', key: this.key, n: this.name, c: this.cls, lv: this.lv }; }
   send(o) { this.stat.sent++; this.link.send(JSON.stringify(o)); }
   // 던전을 끝낸 뒤 처음부터 다시
   again() { this.send({ t: 'again' }); }
@@ -14,10 +14,10 @@ export class GameClient {
   recv(m, now) {
     this.heard = now;
     if (m.t === 'hi') { // 처음이든 다시든, 서버가 기억하는 상태에서 시작한다
-      const old = this.me; this.fresh(); this.id = m.id; this.key = m.key; if (m.c !== undefined) { this.cls = m.c; this.name = m.n; } this.ver = m.v; this.seq = m.s; this.me = this.body(m.b, m.o); this.prev = { ...this.me }; if (m.back) this.stat.back++;
+      const old = this.me; this.fresh(); this.id = m.id; this.key = m.key; if (m.c !== undefined) { this.cls = m.c; this.name = m.n; } this.ver = m.v; this.lv = m.lv || 1; this.seq = m.s; this.me = this.body(m.b, m.o); this.prev = { ...this.me }; if (m.back) this.stat.back++;
       this.err = [0, 0]; if (old && Math.hypot(old.x - this.me.x, old.y - this.me.y) < 300) this.err = [old.x - this.me.x, old.y - this.me.y];
     }
-    if (m.t === 'who') this.who = new Map(m.p.map(([id, c, n, a]) => [id, { c, n, away: a }])); if (m.t === 'end') { this.end = m; this.saved = null; this.ticket = 0; } if (m.t === 'saved') { this.saved = m.ok; this.ticket = m.ticket || 0; } if (m.t === 'pong') this.stat.rtt = now - m.a; if (m.t !== 's') return;
+    if (m.t === 'who') this.who = new Map(m.p.map(([id, c, n, a, lv]) => [id, { c, n, away: a, lv }])); if (m.t === 'lv') { this.lv = m.lv; this.purse = m; if (m.dx || m.dg) this.now.push(['+', this.id, m.dx, m.dg]); return; } if (m.t === 'end') { this.end = m; this.saved = null; this.ticket = 0; } if (m.t === 'saved') { this.saved = m.ok; this.ticket = m.ticket || 0; } if (m.t === 'pong') this.stat.rtt = now - m.a; if (m.t !== 's') return;
     const T = m.k * SIM.STEP, d = now - T; if (this.off === null) this.off = d; this.jit += (Math.min(70, Math.abs(d - this.off)) - this.jit) * .05; this.off += (d - this.off) * (d < this.off ? .2 : .01);
     const L = this.snaps, S = { T, w: m.w, v: m.v, p: new Map(m.p.map(a => [a[0], a])), e: new Map(m.e.map(a => [a[0], a])), q: new Map((m.m || []).map(a => [a[0], a])) }; if (L.length && T - L[L.length - 1].T > 150) L.push({ ...L[L.length - 1], T: T - SIM.STEP * 2, v: [] }); L.push(S); while (L.length > 90) L.shift(); if (!this.told && this.play !== null) { this.told = 1; this.ping(now); }   // 들어오자마자 내 지연을 알려 준다
     for (const v of m.v) if (this.mine(v)) this.now.push(v);                         // 나와 관련된 일은 기다리지 않고 바로 보여 준다
@@ -25,7 +25,7 @@ export class GameClient {
     const r = this.body(s, m.o), up = this.me.tp !== r.tp || this.me.dead > 0 && r.dead <= 0 || SIM.where(this.me.x) !== SIM.where(r.x); this.srv = { x: r.x, y: r.y }; for (const [, q] of this.pend) SIM.act(r, q, this.cls); const ex = this.me.x - r.x, ey = this.me.y - r.y, e = Math.hypot(ex, ey);
     if (e > .02 && !up) { this.stat.fix++; this.stat.maxFix = Math.max(this.stat.maxFix, e); this.prev.x -= ex; this.prev.y -= ey; if (e < 160) { this.err[0] += ex; this.err[1] += ey; } } if (up) { this.prev = { ...r }; this.err = [0, 0]; } this.me = r;
   }
-  mine(v) { return v[0] === 'h' || v[0] === 'z' ? v[3] === this.id : 'omdrgsP'.includes(v[0]) && v[1] === this.id; }
+  mine(v) { return v[0] === 'h' || v[0] === 'z' ? v[3] === this.id : 'omdrgsPL'.includes(v[0]) && v[1] === this.id; }
   // 1초에 30번: 입력을 바로 적용한다. 바뀌면 바로 보내고, 그대로면 두 칸씩 묶어 보낸다
   step(n, now) {
     if (!this.me) return null; if (this.link.dead || now - this.heard > 900) n = 0;                       // 서버 소식이 없으면 멈춰서, 나중에 크게 밀려나지 않게 한다
@@ -46,7 +46,7 @@ export class GameClient {
   // alpha: 다음 계산까지 지난 비율, dt: 지난 화면부터 흐른 초
   view(now, alpha, dt) {
     const out = [], W = this.world; W.ev = this.now; this.now = []; if (!this.me) return out; const k = Math.exp(-dt * 11), me = this.me; this.err[0] *= k; this.err[1] *= k;
-    out.push({ ...me, id: this.id, me: 1, x: this.prev.x + (me.x - this.prev.x) * alpha + this.err[0], y: this.prev.y + (me.y - this.prev.y) * alpha + this.err[1], c: this.cls, n: this.name });
+    out.push({ ...me, id: this.id, me: 1, x: this.prev.x + (me.x - this.prev.x) * alpha + this.err[0], y: this.prev.y + (me.y - this.prev.y) * alpha + this.err[1], c: this.cls, n: this.name, lv: this.lv });
     const L = this.snaps; if (!L.length) return out; const was = this.play, T = this.clock(now, dt); let i = L.length - 1; while (i > 0 && L[i].T > T) i--; const A = L[i], B = L[i + 1], N = B || A, over = B ? 0 : lim((T - A.T) / SIM.STEP, 0, 3), t = B ? lim((T - A.T) / (B.T - A.T), 0, 1) : 0;
     // 방금 지나간 시각에 있었던 일들
     if (was !== null && T - was < 1500) for (const s of L) if (s.T > was && s.T <= T) for (const v of s.v) if (!this.mine(v) && !('ak'.includes(v[0]) && v[1] === this.id)) W.ev.push(v[0] === 'a' ? ['a', v[1], s.p.get(v[1])] : v[0] === 'k' ? ['k', v[1], s.p.get(v[1]), v[2], v[3]] : v);
@@ -55,7 +55,7 @@ export class GameClient {
       if (id === this.id) continue; const a = A.p.get(id) || b, [x, y] = lerp(id, a, b, s => s.p), m = b[4] || Math.hypot(a[1] - b[1], a[2] - b[2]) > .5 ? 1 : 0, fast = a[5] === 2 || b[5] === 2 ? 4 : 2;
       // 보이는 위치는 걷는 속도의 두 배보다 빨리 움직이지 않는다(회피할 때만 네 배). 어긋나도 순간 이동 대신 빠르게 뛰어서 맞춘다
       let q = this.peers.get(id); if (!q) this.peers.set(id, q = { x, y }); const jx = x - q.x, jy = y - q.y, j = Math.hypot(jx, jy * 1.47), g = j > 300 ? 1 : Math.min(1, 150 * fast * dt / (j || 1)); q.x += jx * g; q.y += jy * g;
-      const w = this.who.get(id) || { c: 0, n: '' }; out.push({ id, x: q.x, y: q.y, f: b[3], m: w.away ? 0 : m || j * (1 - g) > 1 ? 1 : 0, act: a[5], at: a[6], co: a[7], aim: a[8], hp: a[9], dead: a[10], sk: a[11], mode: a[12], res: a[16], sh: a[13], fury: a[14], c: w.c, n: w.n, away: w.away });
+      const w = this.who.get(id) || { c: 0, n: '' }; out.push({ id, x: q.x, y: q.y, f: b[3], m: w.away ? 0 : m || j * (1 - g) > 1 ? 1 : 0, act: a[5], at: a[6], co: a[7], aim: a[8], hp: a[9], dead: a[10], sk: a[11], mode: a[12], res: a[16], sh: a[13], fury: a[14], c: w.c, n: w.n, away: w.away, lv: w.lv });
     }
     for (const id of this.peers.keys()) if (!N.p.has(id)) this.peers.delete(id);
     const g = N.w; W.stage = { at: g[0], part: g[1], parts: g[2], open: g[3], go: g[4], near: g[5], wipe: g[6], took: g[7], kills: g[8] }; W.k = T / SIM.STEP; W.foes = []; W.pals = []; for (const [id, b] of N.q) { const a = A.q.get(id) || b, [x, y] = lerp(id, a, b, s => s.q); W.pals.push({ id, x, y, f: a[3], hit: a[4], by: a[5], m: Math.hypot(a[1] - b[1], a[2] - b[2]) > .3 ? 1 : 0 }); }

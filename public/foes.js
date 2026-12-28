@@ -5,12 +5,17 @@ import { king, wake } from './boss.js';
 const F = SIM.FOE, LOOK = 440, MEM = 24, R4 = v => Math.round(v * 4) / 4;
 // 몬스터의 상태: 0 서성임, 1 쫓기, 2 칼 들기(예고), 3 공격한 뒤 빈틈(사냥개는 덮치는 동안도), 4 쓰러짐, 5 나타나는 중
 // open: 0 싸우는 중(문 닫힘), 1 문이 열림, 2 클리어, 3 싸움이 없는 마을
+const newRun = () => globalThis.crypto?.randomUUID?.() ?? 'r' + Math.random().toString(36).slice(2);
 export class Battle {
-  constructor(room, at = 0) { this.room = room; this.foes = []; this.shots = []; this.due = []; this.lanes = []; this.zones = []; this.pals = []; this.traps2 = []; this.doors = []; this.rifts = []; this.halt = null; this.ev = []; this.wave = 0; this.next = 0; this.calm = 90; this.kills = 0; this.tasks = []; this.at = at; this.part = 0; this.open = SIM.ROOMS[at].zone === 'town' ? 3 : 0; this.go = 0; this.near = 0; this.wipe = 0; this.began = 0; this.took = 0; }
+  constructor(room, at = 0) { this.room = room; this.foes = []; this.shots = []; this.due = []; this.lanes = []; this.zones = []; this.pals = []; this.traps2 = []; this.doors = []; this.rifts = []; this.halt = null; this.ev = []; this.wave = 0; this.next = 0; this.calm = 90; this.kills = 0; this.tasks = []; this.at = at; this.part = 0; this.open = SIM.ROOMS[at].zone === 'town' ? 3 : 0; this.go = 0; this.near = 0; this.wipe = 0; this.began = 0; this.took = 0; this.run = newRun(); this.yard(); }
   get tick() { return this.room.tick; }
   get map() { return SIM.ROOMS[this.at]; }
   all() { return [...this.room.players.values()]; }
   folks() { return this.all().filter(p => !p.away && !(p.dead > 0)); }
+  // 훈련장의 허수아비를 세운다
+  yard() { for (const [x, y] of this.map.yard || []) this.foes.push({ id: ++this.next, k: 5, x: this.map.ox + x, y, hx: this.map.ox + x, hy: y, f: -1, st: 1, t: this.tick, hp: 99999, max: 99999, vx: 0, vy: 0, who: 0, past: [], z: null, side: 0, a: 0 }); }
+  // 이 방을 깬 몫을 모두에게 똑같이 준다. 저장은 인터넷 서버가 한다
+  pay() { if (!this.room.paid) return; const [x, g] = this.map.pay || [0, 0]; for (const p of this.all()) { const up = SIM.grow(p, x); p.gold = (p.gold || 0) + g; const G = p.got ||= [0, 0, p.lv - up]; G[0] += x; G[1] += g; if (up) { p.hp = SIM.hpOf(p.c, p.lv); this.ev.push(['L', p.id, p.lv]); } this.room.wallet(p, x, g); } this.room.who(); this.room.paid(this, x, g); }
   // 나가거나 직업을 바꾼 사람이 남긴 것들을 치운다
   drop(p) { if (p) { this.pals = this.pals.filter(q => q.by !== p.id); Object.assign(p, { bait: null, ax: 0, ay: 0 }); } }
   // 적은 잔상이 남아 있는 동안 진짜 대신 잔상을 노린다
@@ -41,18 +46,18 @@ export class Battle {
   cleared() {
     this.part++; const end = this.part >= this.map.groups.length, k = end ? .4 : .15; this.calm = 70; this.ev.push(['c', this.wave]);
     if (end) for (const p of this.all()) if (p.dead > 0) this.raise(p, .3); this.mend(k);
-    if (end) { this.open = this.map.boss ? 2 : 1; this.lanes = []; this.zones = []; if (this.open === 2) { this.took = Math.round((this.tick - this.began) / SIM.RATE); this.room.all(() => this.score()); this.room.won?.(this); } }
+    if (end) { this.open = this.map.boss ? 2 : 1; this.lanes = []; this.zones = []; if (this.open === 2) { this.took = Math.round((this.tick - this.began) / SIM.RATE); } this.pay(); if (this.open === 2) { this.room.all(() => this.score()); this.room.won?.(this); this.run = newRun(); } }
   }
   // 모두의 체력을 조금 채운다
-  mend(k) { for (const p of this.all()) if (!(p.dead > 0)) { const h = SIM.KIT[p.c].hp, g = Math.min(h - p.hp, Math.round(h * k)); if (g > 0) { p.hp += g; this.ev.push(['g', p.id, g]); } } }
+  mend(k) { for (const p of this.all()) if (!(p.dead > 0)) { const h = SIM.hpOf(p.c, p.lv), g = Math.min(h - p.hp, Math.round(h * k)); if (g > 0) { p.hp += g; this.ev.push(['g', p.id, g]); } } }
   // 문 앞에 모이기: 모두 모이면 바로, 아니면 처음 온 사람부터 10초 뒤에 함께 넘어간다
   doorway(ps) {
     this.near = ps.filter(SIM.atGate).length; if (!this.near) { this.go = 0; return false; } this.go = this.go ? this.go - 1 : 300; if (this.near === ps.length) this.go = Math.min(this.go, 20); if (this.go > 0) return false; this.enter(this.at + 1); return true;
   }
   // 방에 들어가기. full: 모두 쓰러져서 다시 하거나 처음부터 할 때는 체력을 가득 채운다
   enter(i, full) {
-    if ((i === 0 || i === SIM.TRIAL) && !this.wipe) { for (const p of this.all()) p.tally = null; this.kills = 0; this.began = this.tick; full = true; } if (i !== this.at) this.tries = 0; else this.tries = (this.tries || 0) + 1; Object.assign(this, { at: i, spare: 0, part: 0, open: SIM.ROOMS[i].zone === 'town' ? 3 : 0, go: 0, near: 0, wipe: 0, foes: [], shots: [], due: [], tasks: [], lanes: [], zones: [], pals: [], traps2: [], doors: [], rifts: [], halt: null, calm: this.at !== i && SIM.ROOMS[i].boss ? 50 : 75 }); const R = this.map;
-    for (const p of this.all()) { const H = SIM.KIT[p.c].hp, up = p.dead > 0, [x, y] = R.spawn[p.slot]; Object.assign(p, { bait: null, ax: 0, ay: 0, mode: p.c === 5 ? 0 : p.mode, past: [], x: R.ox + x, y, f: 1, act: 0, at: 0, m: 0, dead: 0, res: 0, safe: 0, sh: 0, inv: 60, spk: 0, hp: full ? H : up ? Math.round(H / 2) : p.hp }); if (up) this.ev.push(['r', p.id]); } this.ev.push(['n', i]);
+    if ((i === 0 || i === SIM.TRIAL) && !this.wipe) { for (const p of this.all()) { p.tally = null; p.got = [0, 0, p.lv || 1]; } this.run = newRun(); this.kills = 0; this.began = this.tick; full = true; } if (i !== this.at) this.tries = 0; else this.tries = (this.tries || 0) + 1; Object.assign(this, { at: i, spare: 0, part: 0, open: SIM.ROOMS[i].zone === 'town' ? 3 : 0, go: 0, near: 0, wipe: 0, foes: [], shots: [], due: [], tasks: [], lanes: [], zones: [], pals: [], traps2: [], doors: [], rifts: [], halt: null, calm: this.at !== i && SIM.ROOMS[i].boss ? 50 : 75 }); const R = this.map;
+    for (const p of this.all()) { const H = SIM.hpOf(p.c, p.lv), up = p.dead > 0, [x, y] = R.spawn[p.slot]; Object.assign(p, { bait: null, ax: 0, ay: 0, mode: p.c === 5 ? 0 : p.mode, past: [], x: R.ox + x, y, f: 1, act: 0, at: 0, m: 0, dead: 0, res: 0, safe: 0, sh: 0, inv: 60, spk: 0, hp: full ? H : up ? Math.round(H / 2) : p.hp }); if (up) this.ev.push(['r', p.id]); } this.ev.push(['n', i]); this.yard();
   }
   again() { if (this.open === 2) this.enter(this.map.zone === 'trial' ? SIM.TRIAL : 0); }
   // 마을의 문. 가까이 있을 때만 들어간다
@@ -62,7 +67,7 @@ export class Battle {
   score() { return JSON.stringify({ t: 'end', s: this.took, k: this.kills, p: this.all().map(p => [p.id, p.c, p.n, ...(p.tally || [0, 0, 0, 0])]) }); }
   // 살리기: 쓰러진 사람 곁에 공격하지 않고 서 있으면 2.5초 만에 일어난다. 여럿이면 더 빠르다
   help(ps) { for (const p of this.all()) { if (!(p.dead > 0) || p.away || this.wipe) { p.res = 0; continue; } const near = ps.filter(q => q !== p && !q.act && Math.hypot(q.x - p.x, (q.y - p.y) * 1.4) < 58); if (!near.length) { p.res = Math.max(0, p.res - 1); continue; } p.res += near.length; if (p.res >= SIM.SAVE) { for (const q of near) this.note(q, 3, 1); this.raise(p, .5); } } }
-  raise(p, k) { Object.assign(p, { hp: Math.round(SIM.KIT[p.c].hp * k), res: 0, act: 0, at: 0, dead: 0, inv: 60, sh: 0, fury: 0 }); this.ev.push(['r', p.id]); }
+  raise(p, k) { Object.assign(p, { hp: Math.round(SIM.hpOf(p.c, p.lv) * k), res: 0, act: 0, at: 0, dead: 0, inv: 60, sh: 0, fury: 0 }); this.ev.push(['r', p.id]); }
   // 직업이 남긴 것들: 해골 병사, 덫, 차원문, 지나온 체력
   aids(ps, T) {
     for (const p of ps) { if (T % 15 === 0) { (p.past ||= []).push(p.hp); if (p.past.length > 11) p.past.shift(); } if (p.c === 3 && T % 30 === 0 && p.g < 100) p.g = Math.min(100, p.g + 2);
@@ -87,7 +92,7 @@ export class Battle {
     SIM.shift(e, ux, uy); if (Math.hypot(e.x - x, e.y - y) < sp * .3 && !e.side) e.side = (Math.random() < .5 ? -1 : 1) * 16; if (Math.abs(dx) > 6) e.f = dx > 0 ? 1 : -1;
   }
   think(e, ps, T) {
-    const F = SIM.FOES[e.k ||= 0], R = this.map; if (e.vx || e.vy) { SIM.shift(e, e.vx, e.vy); e.vx *= .72; e.vy *= .72; if (Math.abs(e.vx) < .4) e.vx = e.vy = 0; } if (e.st === 4) return; if (e.st !== 5 && T < e.hold) { if (e.st === 2 || e.st === 0) { e.st = 1; e.t = T; } return; } if (e.k === 3) return king(this, e, ps, T); if (e.st === 5) { if (T - e.t > 24) { e.st = 0; e.t = T; } return; }
+    if (e.k === 5) { Object.assign(e, { x: e.hx, y: e.hy, vx: 0, vy: 0, hp: e.max, who: 0, st: 1 }); return; } const F = SIM.FOES[e.k ||= 0], R = this.map; if (e.vx || e.vy) { SIM.shift(e, e.vx, e.vy); e.vx *= .72; e.vy *= .72; if (Math.abs(e.vx) < .4) e.vx = e.vy = 0; } if (e.st === 4) return; if (e.st !== 5 && T < e.hold) { if (e.st === 2 || e.st === 0) { e.st = 1; e.t = T; } return; } if (e.k === 3) return king(this, e, ps, T); if (e.st === 5) { if (T - e.t > 24) { e.st = 0; e.t = T; } return; }
     if (e.st === 2) {
       const n = T - e.t; if (e.k === 1 && n < F.lock) { const p = ps.find(q => q.id === e.who); if (p) { e.a = Math.atan2(p.y - e.y, p.x - e.x); e.f = p.x >= e.x ? 1 : -1; } }
       if (n < F.wind) return; e.st = 3; e.t = T; if (e.k) return this.launch(e, T); for (const p of this.all()) if (!p.away) this.due.push([T + Math.min(15, p.lag || 0), p.id, e.z, e.id]); return;
@@ -136,7 +141,7 @@ export class Battle {
   }
   // o: crit 치명타, soft 밀리거나 움찔하지 않는 피해
   hurt(e, dmg, p, push, o = {}) {
-    if (!this.live(e)) return; const T = this.tick; let m = o.raw ? 1 : (e.mark > T ? 1.3 : 1) * (e.st === 6 ? 1.3 : 1) * (e.weak > T ? 1.2 : 1) * (e.spy > T ? 1.15 : 1), back = 0;
+    if (!this.live(e)) return; const T = this.tick; let m = o.raw ? 1 : SIM.power(p.lv) * (e.mark > T ? 1.3 : 1) * (e.st === 6 ? 1.3 : 1) * (e.weak > T ? 1.2 : 1) * (e.spy > T ? 1.15 : 1), back = 0;
     if (!o.raw && !o.pal) { if (p.c === 4) { back = (p.x - e.x) * e.f < -4; if (back) m *= 1.3; gain(p, back ? 8 : 2); } if (p.c === 9) { const w = o.w ?? p.mode; if (p.g >= 60) m *= 1.2; gain(p, p.lastW !== undefined && p.lastW !== w ? 22 : 2); p.lastW = w; } if (p.c === 8 && !o.twice) { const w = o.w ?? p.mode; gain(p, p.lastW !== undefined && p.lastW !== w ? 25 : 2); p.lastW = w; } if (p.c === 3) p.prey = e.id; }
     const d = Math.max(1, Math.round(dmg * m * (o.crit && !o.raw ? 1.6 : 1) * (o.raw ? 1 : .92 + Math.random() * .16))); if (back) o = { ...o, crit: 1 }; if (e.brand && !o.raw && T < e.brand.t) e.brand.sum += d * .4;
     if (this.halt && T < this.halt.t && !o.raw) { const h = this.halt.sum; if (!h.has(e)) h.set(e, new Map()); h.get(e).set(p, (h.get(e).get(p) || 0) + d); return; } this.note(p, 0, Math.min(e.hp, d)); e.hp = Math.max(0, e.hp - d); this.ev.push(o.crit ? ['h', e.id, d, p.id, 1] : ['h', e.id, d, p.id]); if (p.c === 0 && !o.soft) p.g = Math.min(100, p.g + 5); if (!e.who) e.who = p.id; if (e.hp <= 0) { this.cut(e); e.st = 4; e.t = this.tick; e.vx = e.k === 3 ? 0 : push * .35; this.kills++; if (p.c === 4) gain(p, 14); for (const q of this.all()) if (q.c === 3) gain(q, 20); if (e.k === 3) this.fall(e); return; } if (e.k === 3) return;

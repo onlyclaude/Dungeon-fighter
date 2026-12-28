@@ -2,5 +2,5 @@
   "name": "dungeon-fighter",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node tests/move.mjs && node tests/delay.mjs && node tests/long.mjs && node tests/fight.mjs && node tests/skills.mjs && node tests/skills2.mjs && node tests/dungeon.mjs && node tests/boss.mjs && node tests/trial.mjs && node tests/online.mjs && node tests/account.mjs", "deploy": "npx wrangler deploy" }
+  "scripts": { "test": "node tests/move.mjs && node tests/delay.mjs && node tests/long.mjs && node tests/fight.mjs && node tests/skills.mjs && node tests/skills2.mjs && node tests/dungeon.mjs && node tests/boss.mjs && node tests/trial.mjs && node tests/level.mjs && node tests/online.mjs && node tests/account.mjs", "deploy": "npx wrangler deploy" }
 }

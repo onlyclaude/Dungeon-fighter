@@ -22,7 +22,7 @@ export function castSkill(w, p, A) {
   if (p.c === 0) {
     if (S === 1) rocks(7, 45, 26, 12);
     if (S === 2) for (const e of w.within(x0, y0, 88 * wide, 46 * wide, lag)) w.hurt(e, 20, p, Math.sign(e.x - x0) * -4);
-    if (S === 3) { for (const e of w.within(x0, y0, 270, 170, lag)) { e.who = p.id; e.taunt = w.tick + NEAR.taunt; } for (const q of folks()) { q.sh = NEAR.shield; q.shT = w.tick + NEAR.shieldT; } }
+    if (S === 3) { for (const e of w.within(x0, y0, 270, 170, lag)) { e.who = p.id; e.taunt = w.tick + NEAR.taunt; } for (const q of folks()) { q.sh = Math.round(NEAR.shield * SIM.power(p.lv)); q.shT = w.tick + NEAR.shieldT; } }
     if (S === 4) for (const e of w.within(x0, y0, 72 * wide, 40 * wide, lag)) { const s = w.seen(e, lag), mid = Math.abs(s.x - x0) < 40 && Math.abs(s.y - y0) < 24; w.hurt(e, 50, p, mid ? 0 : Math.sign(e.x - x0) * 26); if (mid) w.freeze(e, NEAR.stun); }
     if (S === 5) {   // 앞이 무너지며 고리가 퍼지고, 용암이 4초 남는다
       const X = x0 + f * 96, got = once(), ring = (rx, ry, dmg) => { for (const e of w.within(X, y0, rx * wide, ry * wide, lag)) if (got(e)) { w.hurt(e, dmg, p, side(e, X) * 30); w.freeze(e, 20); } };
@@ -47,7 +47,7 @@ export function castSkill(w, p, A) {
     }
     if (S === 2) { burst(78, 42, 25, 1)(); ground(75, 15, burst(78, 42, 4, 1)); }
     if (S === 3) SIM.chain(x0, y0, view(), 4).forEach((s, i) => { w.hurt(s.e, 32 - i * 4, p, 0); element(w, s.e, 2, p); w.freeze(s.e, 8); });
-    if (S === 4) for (const q of folks()) if (Math.hypot(q.x - x0, (q.y - y0) * 1.4) < 340) { const g = Math.min(28, SIM.KIT[q.c].hp - q.hp); if (g > 0) { q.hp += g; w.ev.push(['g', q.id, g]); } }
+    if (S === 4) for (const q of folks()) if (Math.hypot(q.x - x0, (q.y - y0) * 1.4) < 340) { const g = Math.min(Math.round(28 * SIM.power(p.lv)), SIM.hpOf(q.c, q.lv) - q.hp); if (g > 0) { q.hp += g; w.ev.push(['g', q.id, g]); } }
     if (S === 5) { w.later(8, burst(125, 66, 45, 0)); w.later(18, burst(125, 66, 45, 1)); w.later(28, burst(125, 66, 45, 2)); w.later(38, burst(135, 72, 50)); }
   }
   if (p.c > 2) MORE[p.c](w, p, A, { lag, f, S, i: A.i, x0, y0, tx, ty, a: SIM.aimOf(p.aim), folks, view, ground, box: (x, y, rx, ry) => w.within(x, y, rx, ry, lag) });
@@ -59,7 +59,7 @@ const MORE = {
     const mine = w.pals.filter(q => q.by === p.id);
     if (S === 1) { const n = p.g >= 60 ? 3 : p.g >= 30 ? 2 : 1; p.g -= Math.min(p.g, n * 20); w.pals = w.pals.filter(q => q.by !== p.id); for (let k = 0; k < n; k++) { const q = { id: ++w.next, by: p.id, n: k, x: x0, y: y0, f, hit: 0, cool: 0, born: w.tick, end: w.tick + 600 }; SIM.hop(q, f * (26 + k * 16), (k - 1) * 30); w.pals.push(q); } }
     if (S === 2) ground(150, 10, () => { for (const e of box(tx, ty, 84, 46)) { e.slow = w.tick + 20; e.weak = w.tick + 20; if ((w.tick / 10 | 0) % 3 === 0) w.hurt(e, 6, p, 0, { soft: 1 }); } });
-    if (S === 3) { const s = view().map(s => [Math.hypot(s.x - x0, (s.y - y0) * 1.4), s.e]).filter(q => q[0] < 300).sort((a, b) => a[0] - b[0])[0]; if (s) { w.hurt(s[1], 14, p, 0, { soft: 1 }); w.ev.push(['u', p.id, 'drain', Math.round(s[1].x), Math.round(s[1].y)]); const L = folks(), low = L.filter(q => q !== p).sort((a, b) => a.hp / SIM.KIT[a.c].hp - b.hp / SIM.KIT[b.c].hp)[0]; for (const q of [p, low]) if (q) { const g = Math.min(6, SIM.KIT[q.c].hp - q.hp); if (g > 0) { q.hp += g; w.ev.push(['g', q.id, g]); } } } }
+    if (S === 3) { const s = view().map(s => [Math.hypot(s.x - x0, (s.y - y0) * 1.4), s.e]).filter(q => q[0] < 300).sort((a, b) => a[0] - b[0])[0]; if (s) { w.hurt(s[1], 14, p, 0, { soft: 1 }); w.ev.push(['u', p.id, 'drain', Math.round(s[1].x), Math.round(s[1].y)]); const L = folks(), low = L.filter(q => q !== p).sort((a, b) => a.hp / SIM.hpOf(a.c, a.lv) - b.hp / SIM.hpOf(b.c, b.lv))[0]; for (const q of [p, low]) if (q) { const g = Math.min(Math.round(6 * SIM.power(p.lv)), SIM.hpOf(q.c, q.lv) - q.hp); if (g > 0) { q.hp += g; w.ev.push(['g', q.id, g]); } } } }
     if (S === 4) { w.pals = w.pals.filter(q => q.by !== p.id); for (const q of mine) { w.ev.push(['u', p.id, 'bone', Math.round(q.x), Math.round(q.y)]); for (const e of w.within(q.x, q.y, 84, 48)) w.hurt(e, 36, p, side(e, q.x) * 20); } if (!mine.length) for (const e of box(x0, y0, 80, 46)) w.hurt(e, 24, p, side(e, x0) * 20); }
     if (S === 5) { const ok = once(); for (let k = 0; k < 15; k++) w.later(k * 2, () => { for (const e of box(x0 + f * (20 + k * 30), y0, 34, 84)) if (ok(e)) { w.hurt(e, 150, p, f * 30); e.slow = w.tick + 90; } }); }
   },
@@ -77,7 +77,7 @@ const MORE = {
     const T = w.tick;
     if (S === 1) ground(150, 5, () => { const L = box(tx, ty, 108, 58); for (const e of L) e.slow = w.tick + 12; if (L.length && w.tick % 30 < 5) gain(p, 4); if (w.tick % 30 < 5) for (const e of L) w.hurt(e, 5, p, 0, { soft: 1 }); for (const q of folks()) if (((q.x - tx) / 108) ** 2 + ((q.y - ty) / 58) ** 2 < 1) for (let k = 0; k < 5; k++) if (q.cs[k] > 3) q.cs[k] -= 3; });
     if (S === 2) { for (const e of box(tx, ty, 190, 100)) { if (e.k !== 3) { w.freeze(e, 16); e.vx = (tx + (e.id % 5 - 2) * 12 - e.x) * .27; e.vy = (ty + (e.id % 3 - 1) * 10 - e.y) * .27; gain(p, 6); } } w.later(14, () => { for (const e of w.within(tx, ty, 72, 42)) w.hurt(e, 30, p, 0, { soft: 1 }); }); }
-    if (S === 3) { const far = p.g >= 50; if (far) p.g -= 50; for (const q of folks()) { const h = (q.past || []).slice(far ? 0 : -6), g = Math.min(SIM.KIT[q.c].hp, Math.max(0, ...h)) - q.hp; if (g > 0) { q.hp += g; w.ev.push(['g', q.id, g]); } } }
+    if (S === 3) { const far = p.g >= 50; if (far) p.g -= 50; for (const q of folks()) { const h = (q.past || []).slice(far ? 0 : -6), g = Math.min(SIM.hpOf(q.c, q.lv), Math.max(0, ...h)) - q.hp; if (g > 0) { q.hp += g; w.ev.push(['g', q.id, g]); } } }
     if (S === 4) { const x = x0 + f * 56, y = y0; w.rifts.push({ x, y, t: T + 75, n: 0, end: n => { w.ev.push(['u', p.id, 'rift', Math.round(x), Math.round(y), f]); const ok = once(); for (let k = 0; k < 9; k++) w.later(k, () => { for (const e of w.within(x + f * k * 38, y, 34, 34)) if (ok(e)) w.hurt(e, 34 + Math.min(4, n) * 26, p, f * 20); }); } }); }
     if (S === 5) { w.stopTime(p, 90); gain(p, 40); for (const e of box(x0, y0, 420, 240)) w.hurt(e, 75, p, 0); }
     if (S === 7) { const [a, b] = A.from; w.doors.push({ by: p.id, x0: a, y0: b, x1: p.x, y1: p.y, t: T + 120 }); w.ev.push(['u', p.id, 'door', a, b, p.x, p.y]); }

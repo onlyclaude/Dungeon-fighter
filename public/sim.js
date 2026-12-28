@@ -9,31 +9,31 @@ export const SIM = (() => {
      n 뒷벽을 나눈 칸 수, slot 문이 있는 칸, groups 적의 무리: [혼자일 때 [병사, 궁수, 사냥개], 네 명일 때] */
   const SPAN = 2400, PAD = 400, COME = [[150, 86], [212, 86], [128, 132], [234, 132]];
   const ROOMS = [
-    { name: '무너진 입구', w: 1360, n: 5, slot: 4, spawn: [[130, 250], [130, 320], [190, 225], [190, 345]], groups: [[[2, 0, 0], [4, 0, 0]], [[3, 0, 0], [6, 0, 0]]],
+    { name: '무너진 입구', pay: [30, 10], w: 1360, n: 5, slot: 4, spawn: [[130, 250], [130, 320], [190, 225], [190, 345]], groups: [[[2, 0, 0], [4, 0, 0]], [[3, 0, 0], [6, 0, 0]]],
       solids: [['pillar', 340, 160, 58, 24], ['pillar', 1020, 160, 58, 24], ['pillar', 340, 345, 58, 24], ['pillar', 1020, 345, 58, 24], ['coffin', 600, 180, 112, 36], ['coffin', 1210, 400, 112, 36], ['brazier', 500, 100, 28, 12], ['brazier', 860, 100, 28, 12], ['rubble', 480, 405, 78, 20], ['rubble', 900, 268, 60, 18], ['rubble', 90, 130, 78, 20], ['rubble', 210, 100, 60, 18]] },
-    { name: '궁수의 회랑', w: 1600, n: 6, slot: 5, spawn: COME, groups: [[[1, 1, 0], [3, 2, 0]], [[1, 2, 0], [3, 4, 0]]],
+    { name: '궁수의 회랑', pay: [40, 15], w: 1600, n: 6, slot: 5, spawn: COME, groups: [[[1, 1, 0], [3, 2, 0]], [[1, 2, 0], [3, 4, 0]]],
       solids: [['pillar', 370, 175, 58, 24], ['pillar', 370, 350, 58, 24], ['pillar', 600, 260, 58, 24], ['pillar', 830, 160, 58, 24], ['pillar', 830, 350, 58, 24], ['pillar', 1060, 250, 58, 24], ['pillar', 1290, 175, 58, 24], ['pillar', 1290, 350, 58, 24], ['rubble', 700, 410, 78, 20], ['rubble', 1180, 100, 60, 18]] },
-    { name: '사냥개 우리', w: 1360, n: 5, slot: 4, spawn: COME, groups: [[[0, 0, 2], [0, 0, 5]], [[1, 0, 3], [2, 0, 6]]],
+    { name: '사냥개 우리', pay: [50, 20], w: 1360, n: 5, slot: 4, spawn: COME, groups: [[[0, 0, 2], [0, 0, 5]], [[1, 0, 3], [2, 0, 6]]],
       solids: [['cage', 460, 120, 100, 44], ['cage', 850, 120, 100, 44], ['cage', 330, 410, 100, 44], ['cage', 1010, 410, 100, 44], ['brazier', 655, 90, 28, 12], ['rubble', 1240, 330, 60, 18]] },
-    { name: '가시 제단', w: 1360, n: 5, slot: 4, spawn: COME, groups: [[[2, 1, 1], [3, 2, 2]], [[1, 1, 2], [3, 3, 3]]],
+    { name: '가시 제단', pay: [60, 25], w: 1360, n: 5, slot: 4, spawn: COME, groups: [[[2, 1, 1], [3, 2, 2]], [[1, 1, 2], [3, 3, 3]]],
       solids: [['altar', 680, 235, 150, 46], ['pillar', 380, 150, 58, 24], ['pillar', 980, 150, 58, 24], ['pillar', 380, 365, 58, 24], ['pillar', 980, 365, 58, 24], ['brazier', 550, 245, 28, 12], ['brazier', 810, 245, 28, 12]],
       spikes: [[540, 345, 200, 70, 0], [820, 345, 200, 70, 75], [540, 125, 200, 70, 75], [820, 125, 200, 70, 0]] },
-    { name: '봉인된 문 앞', w: 1360, n: 5, slot: 2, spawn: COME, groups: [[[2, 1, 0], [4, 2, 2]], [[1, 2, 1], [4, 3, 3]], [[2, 1, 2], [5, 2, 3]]],
+    { name: '봉인된 문 앞', pay: [70, 30], w: 1360, n: 5, slot: 2, spawn: COME, groups: [[[2, 1, 0], [4, 2, 2]], [[1, 2, 1], [4, 3, 3]], [[2, 1, 2], [5, 2, 3]]],
       solids: [['pillar', 330, 180, 58, 24], ['pillar', 1030, 180, 58, 24], ['pillar', 330, 360, 58, 24], ['pillar', 1030, 360, 58, 24], ['brazier', 520, 95, 28, 12], ['brazier', 840, 95, 28, 12], ['coffin', 1220, 260, 112, 36]] },
-    { name: '재의 왕좌', w: 1360, n: 5, slot: 2, boss: 1, spawn: [[600, 385], [680, 385], [760, 385], [840, 385]], groups: [[[0, 0, 0], [0, 0, 0]]],
+    { name: '재의 왕좌', pay: [150, 100], w: 1360, n: 5, slot: 2, boss: 1, spawn: [[600, 385], [680, 385], [760, 385], [840, 385]], groups: [[[0, 0, 0], [0, 0, 0]]],
       solids: [['pillar', 270, 200, 58, 24], ['pillar', 1090, 200, 58, 24], ['pillar', 270, 350, 58, 24], ['pillar', 1090, 350, 58, 24], ['brazier', 500, 80, 28, 12], ['brazier', 860, 80, 28, 12]] },
   ];
   /* 마을과 수련장. zone이 없으면 던전이다. doors 마을의 문, hint 화면에 띄우는 도움말(폰, 키보드) */
   const lone = L => L.map(g => [g, g]); ROOMS.push(
-    { name: '잿불 마을', zone: 'town', w: 1500, n: 6, slot: 4, spawn: [[640, 150], [700, 150], [640, 200], [700, 200]], groups: lone([[0, 0, 0]]), doors: [{ k: 'trial', x: 400 }, { k: 'dungeon', x: 1130 }],
-      solids: [['well', 770, 255, 96, 34], ['lamp', 250, 130, 18, 10], ['lamp', 560, 130, 18, 10], ['lamp', 950, 130, 18, 10], ['lamp', 1310, 130, 18, 10], ['crate', 150, 210, 70, 30], ['crate', 1390, 330, 70, 30], ['guide', 500, 135, 34, 12]] },
-    { name: '첫걸음', zone: 'trial', w: 1100, n: 4, slot: 3, spawn: COME, groups: lone([[1, 0, 0], [2, 0, 0]]), hint: '붉은 바닥은 곧 맞는 자리입니다. 비켜난 다음 {J}로 때리세요',
+    { name: '잿불 마을', zone: 'town', w: 2000, n: 8, slot: 4, spawn: [[640, 150], [700, 150], [640, 200], [700, 200]], groups: lone([[0, 0, 0]]), doors: [{ k: 'trial', x: 400 }, { k: 'dungeon', x: 1130 }], spots: [{ k: 'board', x: 880, y: 135 }], yard: [[1600, 235], [1800, 165], [1860, 240], [1790, 315]],
+      solids: [['well', 770, 255, 96, 34], ['lamp', 250, 130, 18, 10], ['lamp', 560, 130, 18, 10], ['lamp', 950, 130, 18, 10], ['lamp', 1310, 130, 18, 10], ['crate', 150, 210, 70, 30], ['crate', 1400, 330, 70, 30], ['guide', 500, 135, 34, 12], ['board', 880, 135, 92, 12], ['lamp', 1500, 130, 18, 10], ['rack', 1690, 128, 74, 12], ['lamp', 1920, 130, 18, 10], ['crate', 1930, 395, 70, 30]] },
+    { name: '첫걸음', pay: [15, 5], zone: 'trial', w: 1100, n: 4, slot: 3, spawn: COME, groups: lone([[1, 0, 0], [2, 0, 0]]), hint: '붉은 바닥은 곧 맞는 자리입니다. 비켜난 다음 {J}로 때리세요',
       solids: [['pillar', 400, 170, 58, 24], ['pillar', 760, 170, 58, 24], ['brazier', 570, 95, 28, 12], ['rubble', 620, 390, 78, 20]] },
-    { name: '날아오는 화살', zone: 'trial', w: 1360, n: 5, slot: 4, spawn: COME, groups: lone([[0, 1, 1], [0, 2, 1]]), hint: '붉은 줄이 생기면 {S}로 옆으로 구르세요. 구르는 동안에는 맞지 않습니다',
+    { name: '날아오는 화살', pay: [20, 5], zone: 'trial', w: 1360, n: 5, slot: 4, spawn: COME, groups: lone([[0, 1, 1], [0, 2, 1]]), hint: '붉은 줄이 생기면 {S}로 옆으로 구르세요. 구르는 동안에는 맞지 않습니다',
       solids: [['pillar', 440, 280, 58, 24], ['pillar', 820, 180, 58, 24], ['pillar', 980, 340, 58, 24], ['brazier', 655, 90, 28, 12]] },
-    { name: '포위', zone: 'trial', w: 1200, n: 4, slot: 3, spawn: COME, groups: lone([[3, 0, 0], [3, 1, 1]]), hint: '{K}는 여럿을 한꺼번에 때립니다. 적이 모이면 쓰세요',
+    { name: '포위', pay: [25, 10], zone: 'trial', w: 1200, n: 4, slot: 3, spawn: COME, groups: lone([[3, 0, 0], [3, 1, 1]]), hint: '{K}는 여럿을 한꺼번에 때립니다. 적이 모이면 쓰세요',
       solids: [['pillar', 330, 180, 58, 24], ['pillar', 860, 180, 58, 24], ['coffin', 600, 380, 112, 36], ['brazier', 600, 95, 28, 12]] },
-    { name: '수련장의 주인', zone: 'trial', w: 1200, n: 4, slot: 3, boss: 2, spawn: [[600, 385], [600, 385], [600, 385], [600, 385]], groups: lone([[0, 0, 0]]), hint: '큰 공격은 구르기로 피하고, 멈춰 있을 때 때리세요. 푸른 고리 안쪽은 안전합니다',
+    { name: '수련장의 주인', pay: [50, 30], zone: 'trial', w: 1200, n: 4, slot: 3, boss: 2, spawn: [[600, 385], [600, 385], [600, 385], [600, 385]], groups: lone([[0, 0, 0]]), hint: '큰 공격은 구르기로 피하고, 멈춰 있을 때 때리세요. 푸른 고리 안쪽은 안전합니다',
       solids: [['pillar', 250, 200, 58, 24], ['pillar', 950, 200, 58, 24], ['brazier', 420, 85, 28, 12], ['brazier', 780, 85, 28, 12]] });
   const TOWN = 6, TRIAL = 7, zoneOf = i => ROOMS.filter(r => r.zone === ROOMS[i].zone);
   ROOMS.forEach((r, i) => { r.zone ||= 'dungeon'; r.i = i; r.d = 430; r.ox = i * SPAN; r.gate = r.ox + Math.round(54 + (r.slot + .5) * (r.w - 108) / r.n); if (r.doors) r.gate = r.ox + r.doors[1].x; r.spikes ||= []; });
@@ -126,7 +126,12 @@ export const SIM = (() => {
      날아가는 것(화살, 덮치기)은 sp 한 칸에 가는 거리, range 최대 거리, rx와 ry 맞는 크기 */
   const FOES = [FOE, { hp: 85, dmg: 16, wind: 30, lock: 14, rest: 22, speed: 72 / RATE, stroll: 26 / RATE, sp: 15, range: 560, rx: 12, ry: 9, from: 24 }, { hp: 80, dmg: 14, wind: 20, lock: 0, rest: 40, speed: 165 / RATE, stroll: 40 / RATE, sp: 19, range: 171, rx: 21, ry: 14, from: 0 },
     // 3 재의 왕 벨가르(움직임은 boss.js), 4 왕이 쏘는 잿불
-    { hp: 2700, dmg: 30, wind: 33, lock: 0, rest: 24, speed: 64 / RATE, stroll: 0, sp: 21, range: 640, rx: 36, ry: 24, from: 0, r: 26 }, { dmg: 15, sp: 9, range: 720, rx: 13, ry: 10, from: 34 }];
+    { hp: 2700, dmg: 30, wind: 33, lock: 0, rest: 24, speed: 64 / RATE, stroll: 0, sp: 21, range: 640, rx: 36, ry: 24, from: 0, r: 26 }, { dmg: 15, sp: 9, range: 720, rx: 13, ry: 10, from: 34 },
+    // 5 훈련장의 허수아비: 움직이지도 쓰러지지도 않는다
+    { hp: 99999, dmg: 0, wind: 0, rest: 0, speed: 0, stroll: 0 }];
+  /* ---------- 레벨 ---------- 30까지. 한 레벨마다 처음 체력과 공격의 3%씩 는다. xp는 이번 레벨에서 모은 만큼만 센다 */
+  const LVMAX = 30, need = l => Math.round((80 + 30 * l + 1.5 * l * l) / 10) * 10, power = l => 1 + .03 * ((l || 1) - 1), hpOf = (c, l) => Math.round(KIT[c].hp * power(l));
+  const grow = (p, x) => { let up = 0; p.lv ||= 1; p.xp = (p.xp || 0) + x; while (p.lv < LVMAX && p.xp >= need(p.lv)) { p.xp -= need(p.lv); p.lv++; up++; } if (p.lv >= LVMAX) p.xp = 0; return up; };
   // 살아서 맞을 수 있는 상태인지: 쓰러짐 4, 나타나는 중 5, 울부짖는 중 7은 아니다
   const alive = e => e.st !== 4 && e.st !== 5 && e.st !== 7;
   // 보스의 예고 자리. s: 0 타원(rx, ry), 1 곧은 길(rx 길이, ry 반 폭, a 각도), 2 고리(안쪽 a배는 안전)
@@ -138,5 +143,5 @@ export const SIM = (() => {
   const clear = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 10) || 1; for (let i = 1; i < n; i++) if (wallAt(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false; return true; };
   const strikeHits = (z, p, in_ = 0) => ((p.x - z.x) / (FOE.rx - in_)) ** 2 + ((p.y - z.y) / (FOE.ry - in_)) ** 2 < 1;
   const dirOf = (dx, dy) => !dx && !dy ? 0 : (Math.round(Math.atan2(dy, dx) / (Math.PI / 8)) + 16) % 16 + 1;
-  return { VER: 12, TOWN, TRIAL, zoneOf, YOUNG, ADV, alive, hop, guard, rollOf, SOUL, clampX, clampY, inZone, SAVE: 75, DOWN: 600, RATE, STEP, ROOM, ROOMS, SPAN, where, roomOf, atGate, spikeAt, onSpike, FOES, reach, laneHits, clear, KIT, FOE, ATK, DODGE, TOP, RAGE, FURY, atks, airy, spotOf, chain, inLine, DIR, move, shift, act, busy, pack, aimOf, newBody, newShot, slashHits, shotHits, strikeHits, wallAt, dirOf, hitAt, Q };
+  return { VER: 13, LVMAX, need, power, hpOf, grow, TOWN, TRIAL, zoneOf, YOUNG, ADV, alive, hop, guard, rollOf, SOUL, clampX, clampY, inZone, SAVE: 75, DOWN: 600, RATE, STEP, ROOM, ROOMS, SPAN, where, roomOf, atGate, spikeAt, onSpike, FOES, reach, laneHits, clear, KIT, FOE, ATK, DODGE, TOP, RAGE, FURY, atks, airy, spotOf, chain, inLine, DIR, move, shift, act, busy, pack, aimOf, newBody, newShot, slashHits, shotHits, strikeHits, wallAt, dirOf, hitAt, Q };
 })();
