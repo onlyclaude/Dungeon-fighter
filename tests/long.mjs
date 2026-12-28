@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { SIM } from '../public/sim.js';
 import { RoomServer } from '../public/server.js';
 import { GameClient, SlowLink, Wanderer } from '../public/client.js';
-let now = 0; const srv = new RoomServer(() => now), P = [0, 1, 2, 3].map(i => { const l = new SlowLink(srv, { rtt: 70, jitter: 25, stall: 1 }), c = new GameClient(l, 'p' + i, i); l.open(c.hello()); return { l, c, w: new Wanderer(c), up: 0, at: -999, cut: 20000 + i * 13000 }; });
+let now = 0; const srv = new RoomServer(() => now), peace = srv.war.spawn = () => { }, P = [0, 1, 2, 3].map(i => { const l = new SlowLink(srv, { rtt: 70, jitter: 25, stall: 1 }), c = new GameClient(l, 'p' + i, i); l.open(c.hello()); return { l, c, w: new Wanderer(c), up: 0, at: -999, cut: 20000 + i * 13000 }; });
 const ids = [], dt = 1000 / 60, seen = P.map(() => new Map()); let s = 0, k = 0, tele = 0, own = 0, cuts = 0, worst = 0, frames = 0, slow = 0;
 for (let f = 0; f < 60 * 600; f++) {
   now += dt; s += dt; k += dt; while (s >= SIM.STEP) { s -= SIM.STEP; srv.step(); } const end = f > 60 * 590;

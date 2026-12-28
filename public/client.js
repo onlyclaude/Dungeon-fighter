@@ -4,50 +4,65 @@ import { SIM } from './sim.js';
 const lim = (v, a, b) => Math.max(a, Math.min(b, v));
 export class GameClient {
   constructor(link, name, cls) { this.link = link; this.name = name; this.cls = cls; this.id = 0; this.key = null; this.me = null; this.prev = null; this.seq = 0; this.who = new Map(); this.peers = new Map(); this.err = [0, 0]; this.stat = { fix: 0, maxFix: 0, sent: 0, rtt: 0, back: 0 }; this.fresh(); link.onmessage = (s, now) => this.recv(JSON.parse(s), now); }
-  fresh() { this.pend = []; this.out = []; this.snaps = []; this.off = null; this.jit = 0; this.play = null; this.last = 0; this.srv = null; }
+  fresh() { this.pend = []; this.out = []; this.snaps = []; this.off = null; this.jit = 0; this.play = null; this.last = 0; this.told = 0; this.srv = null; this.now = []; this.world = { foes: [], ev: [], wave: 0 }; }
   hello() { return { t: 'join', key: this.key, n: this.name, c: this.cls }; }
   send(o) { this.stat.sent++; this.link.send(JSON.stringify(o)); }
   setClass(c) { this.cls = c; if (this.id) this.send({ t: 'me', c }); }
+  body(r, o) { return { x: r[1], y: r[2], f: r[3], m: r[4], act: r[5], at: r[6], co: r[7], aim: r[8], hp: r[9], dead: r[10], ct: o[0], cd: o[1], dd: o[2] }; }
   recv(m, now) {
     this.heard = now;
-    if (m.t === 'hi') { // 처음이든 다시든, 서버가 기억하는 위치에서 시작한다
-      const old = this.me; this.fresh(); this.id = m.id; this.key = m.key; this.ver = m.v; this.seq = m.s; this.me = { x: m.x, y: m.y, f: m.f, m: 0 }; this.prev = { ...this.me }; if (m.back) this.stat.back++;
-      this.err = [0, 0]; if (old && Math.hypot(old.x - m.x, old.y - m.y) < 300) this.err = [old.x - m.x, old.y - m.y];
+    if (m.t === 'hi') { // 처음이든 다시든, 서버가 기억하는 상태에서 시작한다
+      const old = this.me; this.fresh(); this.id = m.id; this.key = m.key; this.ver = m.v; this.seq = m.s; this.me = this.body(m.b, m.o); this.prev = { ...this.me }; if (m.back) this.stat.back++;
+      this.err = [0, 0]; if (old && Math.hypot(old.x - this.me.x, old.y - this.me.y) < 300) this.err = [old.x - this.me.x, old.y - this.me.y];
     }
     if (m.t === 'who') this.who = new Map(m.p.map(([id, c, n, a]) => [id, { c, n, away: a }])); if (m.t === 'pong') this.stat.rtt = now - m.a; if (m.t !== 's') return;
     const T = m.k * SIM.STEP, d = now - T; if (this.off === null) this.off = d; this.jit += (Math.min(70, Math.abs(d - this.off)) - this.jit) * .05; this.off += (d - this.off) * (d < this.off ? .2 : .01);
-    const L = this.snaps, S = { T, p: new Map(m.p.map(a => [a[0], { x: a[1], y: a[2], f: a[3], m: a[4] }])) }; if (L.length && T - L[L.length - 1].T > 150) L.push({ T: T - SIM.STEP * 2, p: L[L.length - 1].p }); L.push(S); while (L.length > 90) L.shift();
-    const s = S.p.get(this.id); if (!s || !this.me) return; this.srv = s; while (this.pend.length && this.pend[0][0] <= m.a) this.pend.shift();
-    const r = { x: s.x, y: s.y, f: s.f }; for (const [, q] of this.pend) SIM.move(r, q); const ex = this.me.x - r.x, ey = this.me.y - r.y, e = Math.hypot(ex, ey);
-    if (e > .02) { this.stat.fix++; this.stat.maxFix = Math.max(this.stat.maxFix, e); this.me.x = r.x; this.me.y = r.y; this.prev.x -= ex; this.prev.y -= ey; if (e < 160) { this.err[0] += ex; this.err[1] += ey; } }
+    const L = this.snaps, S = { T, w: m.w, v: m.v, p: new Map(m.p.map(a => [a[0], a])), e: new Map(m.e.map(a => [a[0], a])) }; if (L.length && T - L[L.length - 1].T > 150) L.push({ ...L[L.length - 1], T: T - SIM.STEP * 2, v: [] }); L.push(S); while (L.length > 90) L.shift(); if (!this.told && this.play !== null) { this.told = 1; this.ping(now); }   // 들어오자마자 내 지연을 알려 준다
+    for (const v of m.v) if (this.mine(v)) this.now.push(v);                         // 나와 관련된 일은 기다리지 않고 바로 보여 준다
+    const s = S.p.get(this.id); if (!s || !this.me) return; while (this.pend.length && this.pend[0][0] <= m.a) this.pend.shift();
+    const r = this.body(s, m.o), up = this.me.dead > 0 && r.dead <= 0; this.srv = { x: r.x, y: r.y }; for (const [, q] of this.pend) SIM.act(r, q, this.cls); const ex = this.me.x - r.x, ey = this.me.y - r.y, e = Math.hypot(ex, ey);
+    if (e > .02 && !up) { this.stat.fix++; this.stat.maxFix = Math.max(this.stat.maxFix, e); this.prev.x -= ex; this.prev.y -= ey; if (e < 160) { this.err[0] += ex; this.err[1] += ey; } } if (up) { this.prev = { ...r }; this.err = [0, 0]; } this.me = r;
   }
-  // 1초에 30번: 방향을 적용한다. 방향이 바뀌면 바로 보내고, 그대로면 두 칸씩 묶어 보낸다
-  step(dir, now) {
-    if (!this.me) return; if (this.link.dead || now - this.heard > 900) dir = 0;                       // 서버 소식이 없으면 멈춰서, 나중에 크게 밀려나지 않게 한다
-    this.prev = { ...this.me }; if (dir || this.last) { const n = ++this.seq; this.me.m = SIM.move(this.me, dir) ? 1 : 0; this.pend.push([n, dir]); this.out.push(dir); }
-    if (this.out.length >= 2 || (this.out.length && dir !== this.last)) { this.send({ t: 'in', s: this.seq - this.out.length + 1, d: this.out }); this.out = []; } this.last = dir;
+  mine(v) { return v[0] === 'h' ? v[3] === this.id : 'omdrg'.includes(v[0]) && v[1] === this.id; }
+  // 1초에 30번: 입력을 바로 적용한다. 바뀌면 바로 보내고, 그대로면 두 칸씩 묶어 보낸다
+  step(n, now) {
+    if (!this.me) return null; if (this.link.dead || now - this.heard > 900) n = 0;                       // 서버 소식이 없으면 멈춰서, 나중에 크게 밀려나지 않게 한다
+    this.prev = { ...this.me }; let A = null; const k = n & 127;
+    if (n || this.last || SIM.busy(this.me)) { this.seq++; const was = this.me.act; A = SIM.act(this.me, n, this.cls); this.rolled = was !== 2 && this.me.act === 2; this.pend.push([this.seq, n]); this.out.push(n); } else this.me.m = 0;
+    if (this.out.length >= 2 || (this.out.length && k !== this.last)) { this.send({ t: 'in', s: this.seq - this.out.length + 1, k: this.eye(), d: this.out }); this.out = []; } this.last = k; return A;
   }
+  // 지금 화면에 보이는 때(서버 칸 번호)
+  eye() { return this.play === null ? 0 : Math.max(1, Math.round(this.play / SIM.STEP)); }
   // 살아 있다는 신호. 왕복 시간도 함께 잰다
-  ping(now) { this.send({ t: 'ping', a: now }); }
+  ping(now) { this.send({ t: 'ping', a: now, k: this.eye() }); }
   lag() { return 42 + this.jit * 3.2; }
   // 다른 사람을 그릴 시각. 소식이 늦으면 멈췄다가 조금 빠르게 재생해 따라잡는다. 그래서 순간 이동하지 않는다
   clock(now, dt) {
     const L = this.snaps, want = now - this.off - this.lag(), end = L[L.length - 1]; if (this.play === null || Math.abs(want - this.play) > 1500) this.play = want;
-    this.play += dt * 1000 * (1 + lim((want - this.play) / 400, -.25, .35)); let busy = false; for (const [id, p] of end.p) if (id !== this.id && p.m) busy = true; if (busy) this.play = Math.min(this.play, end.T + 90); return this.play;
+    this.play += dt * 1000 * (1 + lim((want - this.play) / 400, -.25, .35)); let busy = false; for (const [id, p] of end.p) if (id !== this.id && p[4]) busy = true; if (end.e.size) busy = true; if (busy) this.play = Math.min(this.play, end.T + 90); return this.play;
   }
   // alpha: 다음 계산까지 지난 비율, dt: 지난 화면부터 흐른 초
   view(now, alpha, dt) {
-    const out = []; if (!this.me) return out; const k = Math.exp(-dt * 11); this.err[0] *= k; this.err[1] *= k;
-    out.push({ id: this.id, me: 1, x: this.prev.x + (this.me.x - this.prev.x) * alpha + this.err[0], y: this.prev.y + (this.me.y - this.prev.y) * alpha + this.err[1], f: this.me.f, m: this.me.m, c: this.cls, n: this.name });
-    const L = this.snaps; if (!L.length) return out; const T = this.clock(now, dt); let i = L.length - 1; while (i > 0 && L[i].T > T) i--; const A = L[i], B = L[i + 1], over = B ? 0 : lim((T - A.T) / SIM.STEP, 0, 3);
-    for (const [id, b] of (B || A).p) {
-      if (id === this.id) continue; const a = A.p.get(id) || b, t = B ? lim((T - A.T) / (B.T - A.T), 0, 1) : 0; let x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; const m = b.m || Math.hypot(a.x - b.x, a.y - b.y) > .5 ? 1 : 0;
-      if (over && a.m && i > 0) { const z = L[i - 1].p.get(id); if (z) { const nx = x + (a.x - z.x) * over, ny = y + (a.y - z.y) * over; if (Math.hypot(a.x - z.x, a.y - z.y) < 12 && !SIM.hitAt(nx, ny)) { x = nx; y = ny; } } }
-      // 보이는 위치는 걷는 속도의 두 배보다 빨리 움직이지 않는다. 어긋나도 순간 이동 대신 빠르게 뛰어서 맞춘다
-      let q = this.peers.get(id); if (!q) this.peers.set(id, q = { x, y }); const jx = x - q.x, jy = y - q.y, j = Math.hypot(jx, jy * 1.47), g = j > 300 ? 1 : Math.min(1, 150 * 2 * dt / (j || 1)); q.x += jx * g; q.y += jy * g;
-      const w = this.who.get(id) || { c: 0, n: '' }; out.push({ id, x: q.x, y: q.y, f: b.f, m: w.away ? 0 : m || j * (1 - g) > 1 ? 1 : 0, c: w.c, n: w.n, away: w.away });
+    const out = [], W = this.world; W.ev = this.now; this.now = []; if (!this.me) return out; const k = Math.exp(-dt * 11), me = this.me; this.err[0] *= k; this.err[1] *= k;
+    out.push({ ...me, id: this.id, me: 1, x: this.prev.x + (me.x - this.prev.x) * alpha + this.err[0], y: this.prev.y + (me.y - this.prev.y) * alpha + this.err[1], c: this.cls, n: this.name });
+    const L = this.snaps; if (!L.length) return out; const was = this.play, T = this.clock(now, dt); let i = L.length - 1; while (i > 0 && L[i].T > T) i--; const A = L[i], B = L[i + 1], N = B || A, over = B ? 0 : lim((T - A.T) / SIM.STEP, 0, 3), t = B ? lim((T - A.T) / (B.T - A.T), 0, 1) : 0;
+    // 방금 지나간 시각에 있었던 일들
+    if (was !== null && T - was < 1500) for (const s of L) if (s.T > was && s.T <= T) for (const v of s.v) if (!this.mine(v) && !(v[0] === 'a' && v[1] === this.id)) W.ev.push(v[0] === 'a' ? ['a', v[1], s.p.get(v[1])] : v);
+    const lerp = (id, a, b, P) => { let x = a[1] + (b[1] - a[1]) * t, y = a[2] + (b[2] - a[2]) * t; if (over && i > 0) { const z = P(L[i - 1]).get(id); if (z) { const nx = x + (a[1] - z[1]) * over, ny = y + (a[2] - z[2]) * over; if (Math.hypot(a[1] - z[1], a[2] - z[2]) < 12 && !SIM.hitAt(nx, ny)) { x = nx; y = ny; } } } return [x, y]; };
+    for (const [id, b] of N.p) {
+      if (id === this.id) continue; const a = A.p.get(id) || b, [x, y] = lerp(id, a, b, s => s.p), m = b[4] || Math.hypot(a[1] - b[1], a[2] - b[2]) > .5 ? 1 : 0, fast = a[5] === 2 || b[5] === 2 ? 4 : 2;
+      // 보이는 위치는 걷는 속도의 두 배보다 빨리 움직이지 않는다(회피할 때만 네 배). 어긋나도 순간 이동 대신 빠르게 뛰어서 맞춘다
+      let q = this.peers.get(id); if (!q) this.peers.set(id, q = { x, y }); const jx = x - q.x, jy = y - q.y, j = Math.hypot(jx, jy * 1.47), g = j > 300 ? 1 : Math.min(1, 150 * fast * dt / (j || 1)); q.x += jx * g; q.y += jy * g;
+      const w = this.who.get(id) || { c: 0, n: '' }; out.push({ id, x: q.x, y: q.y, f: b[3], m: w.away ? 0 : m || j * (1 - g) > 1 ? 1 : 0, act: a[5], at: a[6], co: a[7], aim: a[8], hp: a[9], dead: a[10], c: w.c, n: w.n, away: w.away });
     }
-    for (const id of this.peers.keys()) if (!(B || A).p.has(id)) this.peers.delete(id); return out;
+    for (const id of this.peers.keys()) if (!N.p.has(id)) this.peers.delete(id);
+    W.wave = N.w; W.k = T / SIM.STEP; W.foes = []; for (const [id, b] of N.e) { const a = A.e.get(id) || b, [x, y] = lerp(id, a, b, s => s.e); W.foes.push({ id, x, y, f: a[3], st: a[4], t: a[5], hp: a[6], max: a[7], m: Math.hypot(a[1] - b[1], a[2] - b[2]) > .3 ? 1 : 0 }); } return out;
+  }
+  // 자동 조준: 사거리 안에서 가까운 적. 누르고 있는 방향의 적을 먼저 고른다
+  aim(dir) {
+    const m = this.me, K = SIM.KIT[this.cls], A = K.atk[m.co % K.atk.length], R = (A.reach || A.range) + 50, v = SIM.DIR[dir] || [0, 0]; let best = null, bs = 1e9;
+    for (const e of this.world.foes) { if (e.st === 4 || e.st === 5) continue; const dx = e.x - m.x, dy = e.y - m.y, d = Math.hypot(dx, dy * 1.4); if (d > R) continue; const s = d - (v[0] || v[1] ? (dx * v[0] + dy * v[1]) / (Math.hypot(v[0], v[1]) * (d || 1)) * 90 : dx * m.f > 0 ? 25 : 0); if (s < bs) { bs = s; best = e; } }
+    if (best) { let dx = best.x - m.x; const dy = best.y - m.y; dx -= Math.sign(dx) * Math.min(30, Math.abs(dx) - 1); return Math.atan2(dy, dx); } return v[0] || v[1] ? Math.atan2(v[1], v[0]) : m.f > 0 ? 0 : Math.PI;
   }
 }
 // 인터넷 연결. 끊기면 60초 동안 스스로 다시 잇는다. 받은 시각을 적어 두었다가 화면을 그리기 직전에 처리한다.
@@ -87,5 +102,16 @@ export class SlowLink {
   send(s) { if (!this.on) return; this.lastU = Math.max(this.lastU, this.t + this.wait()); this.up.push([this.lastU, s]); }
   pump(now) { this.t = now; while (this.up.length && this.up[0][0] <= now) this.server.receive(this.sid, this.up.shift()[1]); while (this.down.length && this.down[0][0] <= now) this.onmessage(this.down.shift()[1], now); }
 }
-// 시험용 동료: 사람과 똑같은 연결로 들어와 방 안을 돌아다닌다
-export class Wanderer { constructor(c) { this.c = c; this.goal = null; this.rest = Math.random() * 40 | 0; this.stuck = 0; } dir() { const m = this.c.me; if (!m) return 0; if (this.rest-- > 0) return 0; if (!this.goal) this.goal = [80 + Math.random() * (SIM.ROOM.w - 160), 30 + Math.random() * (SIM.ROOM.d - 60)]; const dx = this.goal[0] - m.x, dy = this.goal[1] - m.y; if (this.lx === m.x && this.ly === m.y) this.stuck++; else this.stuck = 0; this.lx = m.x; this.ly = m.y; if (Math.hypot(dx, dy) < 8 || this.stuck > 6) { this.goal = null; this.stuck = 0; this.rest = Math.random() * 50 | 0; return 0; } return SIM.dirOf(dx, dy * 1.4); } }
+// 시험용 동료: 사람과 똑같은 연결로 들어와 가까운 병사와 싸운다
+export class Wanderer {
+  constructor(c) { this.c = c; this.goal = null; this.rest = Math.random() * 40 | 0; this.stuck = 0; this.nerve = .75; }
+  dir() { return this.input() & 31; }
+  input() {
+    const c = this.c, m = c.me; if (!m || m.dead > 0) return 0; const K = SIM.KIT[c.cls], A = K.atk[0], foes = c.world.foes.filter(e => e.st !== 4 && e.st !== 5); if (this.lx === m.x && this.ly === m.y) this.stuck++; else this.stuck = 0; this.lx = m.x; this.ly = m.y;
+    for (const e of foes) if (e.st === 2) { const z = { x: e.x + e.f * SIM.FOE.ox, y: e.y }, left = SIM.FOE.wind - (c.world.k - e.t); if (SIM.strikeHits(z, m) && left < 14) { if (this.saw !== e.t) { this.saw = e.t; this.brave = Math.random() < this.nerve; } if (this.brave) return SIM.pack(SIM.dirOf((m.x - z.x) * .4 || 1, m.y >= z.y ? 1 : -1), 0, left < 7 && !m.cd, 0); } }
+    let t = null, b = 1e9; for (const e of foes) { const d = Math.hypot(e.x - m.x, (e.y - m.y) * 1.4); if (d < b) { b = d; t = e; } }
+    if (!t) { if (this.rest-- > 0) { this.stuck = 0; return 0; } if (!this.goal) this.goal = [80 + Math.random() * (SIM.ROOM.w - 160), 30 + Math.random() * (SIM.ROOM.d - 60)]; const dx = this.goal[0] - m.x, dy = this.goal[1] - m.y; if (Math.hypot(dx, dy) < 8 || this.stuck > 6) { this.goal = null; this.stuck = 0; this.rest = Math.random() * 50 | 0; return 0; } return SIM.dirOf(dx, dy * 1.4); }
+    const dx = t.x - m.x, dy = t.y - m.y, R = A.reach ? A.reach * .72 : A.range * .7; if (this.slide > 0) { this.slide--; return this.sd; } if (this.stuck > 7 && !m.act) { this.slide = 14; this.sd = 1 + (Math.random() * 16 | 0); return this.sd; }
+    if (A.reach ? Math.abs(dx) < R && Math.abs(dy) < A.dep * .7 : b < R) { this.stuck = 0; return SIM.pack(0, 1, 0, c.aim(0)); } return SIM.dirOf(A.reach ? dx - Math.sign(dx) * R * .8 : dx, dy * 1.4);
+  }
+}
